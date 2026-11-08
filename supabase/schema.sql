@@ -1,0 +1,284 @@
+-- Nova Digital Studio — database schema (Phase 2: auth/profiles, Phase 3: orders)
+--
+-- How to use this file:
+--   1. Create a free project at https://supabase.com
+--   2. Open the SQL Editor in your Supabase dashboard
+--   3. Paste this entire file and click "Run"
+--   4. Copy your Project URL and anon key (Settings -> API) into .env.local
+--
+-- Safe to re-run: every statement below is idempotent.
+
+-- 1. Profiles -----------------------------------------------------------
+-- One row per signed-up user. Created automatically by the trigger below
+-- whenever someone registers through Supabase Auth. "role" controls access
+-- to /admin — every new signup defaults to 'customer'.
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  full_name text,
+  email text not null,
+  phone text,
+  role text not null default 'customer' check (role in ('customer', 'admin')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Users can view their own profile" on public.profiles;
+create policy "Users can view their own profile"
+  on public.profiles for select
+  using (auth.uid() = id);
+
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile"
+  on public.profiles for update
+  using (auth.uid() = id);
+
+-- Checks whether the current user is an admin, WITHOUT triggering Postgres's
+-- "infinite recursion detected in policy for relation profiles" error. A
+-- policy that queries its own table directly (e.g. `exists (select 1 from
+-- profiles where ...)` inside a policy ON profiles) recurses into itself.
+-- SECURITY DEFINER runs this check as the function owner, bypassing RLS for
+-- just this one lookup, which breaks the recursion.
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.profiles where id = auth.uid() and role = 'admin'
+  );
+$$;
+
+drop policy if exists "Admins can view all profiles" on public.profiles;
+create policy "Admins can view all profiles"
+  on public.profiles for select
+  using (public.is_admin());
+
+-- Auto-create a profile row whenever a new user signs up.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, full_name, email, phone)
+  values (
+    new.id,
+    new.raw_user_meta_data ->> 'full_name',
+    new.email,
+    new.raw_user_meta_data ->> 'phone'
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 2. Enquiries ------------------------------------------------------------
+-- Public contact-form submissions. Anyone can insert (the public contact
+-- form has no login), but only admins can read them back.
+
+create table if not exists public.enquiries (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  phone text,
+  service text,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.enquiries enable row level security;
+
+drop policy if exists "Anyone can submit an enquiry" on public.enquiries;
+create policy "Anyone can submit an enquiry"
+  on public.enquiries for insert
+  with check (true);
+
+drop policy if exists "Admins can view enquiries" on public.enquiries;
+create policy "Admins can view enquiries"
+  on public.enquiries for select
+  using (public.is_admin());
+
+-- 3. Orders ----------------------------------------------------------------
+-- A real, trackable order placed by a logged-in customer (as opposed to an
+-- "enquiry", which is an anonymous pre-sale question with no login needed).
+-- Status moves forward only by an admin — customers can create an order and
+-- talk about it (see order_messages below), but cannot edit it afterwards,
+-- so there is one source of truth for what was actually agreed.
+
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  division text not null,
+  title text not null,
+  brief text not null,
+  status text not null default 'pending'
+    check (status in ('pending', 'in_review', 'in_progress', 'awaiting_feedback', 'completed', 'cancelled')),
+  price numeric(10, 2),
+  revisions_included int not null default 1,
+  revisions_used int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.orders enable row level security;
+
+drop policy if exists "Customers can view their own orders" on public.orders;
+create policy "Customers can view their own orders"
+  on public.orders for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+drop policy if exists "Customers can create their own orders" on public.orders;
+create policy "Customers can create their own orders"
+  on public.orders for insert
+  with check (auth.uid() = customer_id);
+
+drop policy if exists "Admins can update orders" on public.orders;
+create policy "Admins can update orders"
+  on public.orders for update
+  using (public.is_admin());
+
+-- Keeps updated_at current whenever an admin changes an order.
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists orders_set_updated_at on public.orders;
+create trigger orders_set_updated_at
+  before update on public.orders
+  for each row execute function public.set_updated_at();
+
+-- 4. Order files -------------------------------------------------------
+-- Brief attachments from the customer, and delivered work from the studio.
+-- The actual bytes live in Supabase Storage (bucket "order-files", created
+-- below); this table just indexes who uploaded what, against which order.
+
+create table if not exists public.order_files (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  uploaded_by uuid not null references public.profiles (id),
+  file_path text not null,
+  file_name text not null,
+  kind text not null default 'brief' check (kind in ('brief', 'deliverable')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.order_files enable row level security;
+
+drop policy if exists "Order participants can view files" on public.order_files;
+create policy "Order participants can view files"
+  on public.order_files for select
+  using (
+    public.is_admin()
+    or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+  );
+
+drop policy if exists "Order participants can add files" on public.order_files;
+create policy "Order participants can add files"
+  on public.order_files for insert
+  with check (
+    uploaded_by = auth.uid()
+    and (
+      public.is_admin()
+      or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+    )
+  );
+
+-- Private bucket for order files, with server-enforced size/type limits —
+-- 10MB per file, common document/image/video/archive types only.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'order-files', 'order-files', false, 10485760,
+  array[
+    'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+    'application/pdf', 'video/mp4', 'application/zip',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ]
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Files are stored at "<order_id>/<filename>" — these policies check that
+-- the order referenced by the path's first folder belongs to the caller.
+drop policy if exists "Order participants can read order files" on storage.objects;
+create policy "Order participants can read order files"
+  on storage.objects for select
+  using (
+    bucket_id = 'order-files'
+    and (
+      public.is_admin()
+      or exists (
+        select 1 from public.orders o
+        where o.id::text = (storage.foldername(name))[1] and o.customer_id = auth.uid()
+      )
+    )
+  );
+
+drop policy if exists "Order participants can upload order files" on storage.objects;
+create policy "Order participants can upload order files"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'order-files'
+    and (
+      public.is_admin()
+      or exists (
+        select 1 from public.orders o
+        where o.id::text = (storage.foldername(name))[1] and o.customer_id = auth.uid()
+      )
+    )
+  );
+
+-- 5. Order messages ----------------------------------------------------
+-- A simple comment thread per order — how customers ask for revisions or
+-- extra information, and how admins respond, without needing email/WhatsApp.
+
+create table if not exists public.order_messages (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  sender_id uuid not null references public.profiles (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.order_messages enable row level security;
+
+drop policy if exists "Order participants can view messages" on public.order_messages;
+create policy "Order participants can view messages"
+  on public.order_messages for select
+  using (
+    public.is_admin()
+    or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+  );
+
+drop policy if exists "Order participants can send messages" on public.order_messages;
+create policy "Order participants can send messages"
+  on public.order_messages for insert
+  with check (
+    sender_id = auth.uid()
+    and (
+      public.is_admin()
+      or exists (select 1 from public.orders o where o.id = order_id and o.customer_id = auth.uid())
+    )
+  );
+
+-- 6. Promote your own account to admin ------------------------------------
+-- Run this manually (with your own email) AFTER you have signed up once
+-- through /register. This is the only step that needs doing by hand —
+-- there is no public "become an admin" button, by design.
+--
+--   update public.profiles set role = 'admin' where email = 'you@example.com';

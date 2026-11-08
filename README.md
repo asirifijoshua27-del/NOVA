@@ -1,0 +1,107 @@
+# Nova Digital Studio — AI Digital Solutions & Creative Studio
+
+A zero-cost-to-start platform for an AI-powered digital agency in Ghana, offering four
+services: AI video production, AI chatbot development, graphic design, and digital
+products. See [PROGRESS.md](./PROGRESS.md) for exactly what is built vs. still planned.
+
+## Tech stack (all free-tier)
+
+- **Frontend & backend:** [Next.js 16](https://nextjs.org) (React + TypeScript, API routes
+  double as the backend — no separate Express server needed)
+- **Styling:** Tailwind CSS v4
+- **Planned for Phase 2:** [Supabase](https://supabase.com) free tier for Postgres
+  database, authentication and file storage
+- **Planned hosting:** [Vercel](https://vercel.com) free tier
+
+## Getting started
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). The public website works with
+**zero environment variables** — auth/dashboards light up once you connect Supabase
+(see below).
+
+## Connecting the database & auth (Supabase, free tier)
+
+1. Create a free project at [supabase.com](https://supabase.com) (no card required).
+2. In the Supabase dashboard, open **SQL Editor**, paste the entire contents of
+   [`supabase/schema.sql`](./supabase/schema.sql), and click **Run**. (If you ran an
+   older version of this file before, just re-run the current one — it's idempotent and
+   will add the new `orders` tables and storage bucket without touching your data.)
+3. Go to **Settings → API** and copy the **Project URL** and **anon public key**.
+4. Copy `.env.example` to `.env.local` and paste those two values in.
+5. Restart `npm run dev`.
+6. Sign up once through `/register`, then in the SQL Editor run:
+   ```sql
+   update public.profiles set role = 'admin' where email = 'you@example.com';
+   ```
+   to make that account an admin and unlock `/admin`.
+
+Until you do this, `/login`, `/register`, `/dashboard` and `/admin` show a plain-language
+"setup required" message instead of a broken or fake form.
+
+### Browsing the database with pgAdmin4 (optional)
+
+Supabase's own SQL Editor is enough to run `schema.sql`, but if you'd rather browse and
+edit tables with [pgAdmin4](https://www.pgadmin.org/) instead of (or alongside) the
+Supabase web UI, point it at the same database — no code changes needed:
+
+1. In the Supabase dashboard: **Settings → Database → Connection string** (choose the
+   "URI" or "Session pooler" option — the pooler is recommended if your network blocks
+   direct Postgres connections).
+2. In pgAdmin4: right-click **Servers → Register → Server…**
+   - **General tab** → Name: anything, e.g. `Nova Digital Studio`
+   - **Connection tab** → Host, Port, Database, Username, Password: copy these from the
+     connection string Supabase gave you (or paste the full URI if pgAdmin4's dialog
+     offers that option)
+   - **SSL tab** → Set SSL mode to `Require`
+3. Click **Save**. You'll see `auth` (Supabase's own user tables — don't edit these
+   directly) and `public` (the `profiles`, `enquiries`, `orders`, `order_files` and
+   `order_messages` tables from `schema.sql`) under your new server.
+
+Treat this connection string like a password — it has full read/write access to your
+database. Never commit it to git or paste it into a public chat.
+
+## What actually works right now
+
+**Without any setup:**
+- The full public website: home, about, services (+ 4 division detail pages),
+  portfolio, pricing, FAQ, contact, terms, privacy.
+- A working contact/enquiry form (`/contact`) — saved to `data/leads.json`.
+- All prices, packages, service descriptions and nav links are centralised in
+  `src/lib/content.ts` — edit that one file (plain text/numbers, no coding needed).
+
+**Once Supabase is connected (see above):**
+- Real customer registration/login/logout, with password-reset email flow.
+- A real customer dashboard (`/dashboard`), protected so you must be logged in.
+- A real, password-protected admin dashboard (`/admin`) — only accounts with
+  `role = 'admin'` in the `profiles` table can see it. It shows registered-customer,
+  order and enquiry counts, and the enquiry list (now read from the database).
+- The contact form switches to writing straight into the database instead of the local
+  JSON file.
+- Route protection runs in `src/proxy.ts` (Next.js 16's renamed `middleware.ts`).
+- **Order management**: a logged-in customer can submit a real order with a brief and
+  file attachments (`/dashboard/orders/new`), track its status, and message the studio
+  about it. Admins manage every order's status/price/revisions, upload the finished
+  work, and reply to messages from `/admin/orders`. Files live in a private Supabase
+  Storage bucket with a 10MB-per-file limit and a type allow-list, both enforced by
+  Supabase itself (not just the app) — created automatically by `schema.sql`, no manual
+  dashboard step needed.
+
+## What's not built yet (by design — see PROGRESS.md)
+
+The digital-products marketplace & checkout, payment integration (Paystack/
+Flutterwave), AI-assisted content generation, and marketing automation. These are large
+pieces of work and are being built in the phases described
+in PROGRESS.md.
+
+## Before going live
+
+1. Update `whatsappNumber` and `contactEmail` in `src/lib/content.ts` with the real
+   business WhatsApp number and email.
+2. Replace the portfolio placeholders with real project images once available.
+3. Connect Supabase and promote your own account to admin (see above) before relying
+   on `/admin` for anything real — without it, `/admin` has no login protection at all.

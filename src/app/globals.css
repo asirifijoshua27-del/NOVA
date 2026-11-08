@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  --background: #050b1f;
+  --foreground: #eef1fb;
+  /* The site is always dark (no light mode), so tell the browser to render
+     native controls — select dropdowns, scrollbars, checkboxes — with their
+     dark variants instead of defaulting to a white popup list. */
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-brand-navy-950: #050b1f;
+  --color-brand-navy-900: #0a1230;
+  --color-brand-navy-800: #111a3f;
+  --color-brand-navy-700: #1b2654;
+  --color-brand-navy-600: #283373;
+  --color-brand-blue-500: #3b6fe0;
+  --color-brand-blue-400: #5c8dfa;
+  --color-brand-purple-500: #7c5cff;
+  --color-brand-purple-400: #9b82ff;
+  --color-brand-gold-400: #f2c14e;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+.gradient-text {
+  background-image: linear-gradient(90deg, var(--color-brand-blue-400), var(--color-brand-purple-400));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.card-surface {
+  background: linear-gradient(160deg, var(--color-brand-navy-800), var(--color-brand-navy-900));
+  border: 1px solid rgba(124, 92, 255, 0.18);
+}
+
+select option {
+  background-color: var(--color-brand-navy-900);
+  color: var(--foreground);
+}
