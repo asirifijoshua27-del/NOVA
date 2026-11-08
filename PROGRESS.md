@@ -74,7 +74,33 @@ Tracks progress against the 7-phase plan from the original brief. Updated as wor
       order status, etc.) rendered as white-on-white in some browsers because the page
       never told the browser it's always dark. Added `color-scheme: dark` plus explicit
       `<option>` colors in `globals.css` — fixes every dropdown on the site.
-## Phase 4 — Digital products marketplace, cart, checkout, downloads — ⏳ NOT STARTED
+## Phase 4 — Digital products marketplace, cart, checkout, downloads — ✅ DONE & verified live
+- [x] `products`, `purchases`, `purchase_items` tables added to `supabase/schema.sql`,
+      plus two storage buckets: `product-previews` (public thumbnails) and
+      `product-files` (private, gated by a **paid** purchase — never by checkout alone)
+- [x] Public `/marketplace` catalogue with client-side search/category filtering, and
+      `/marketplace/[slug]` product pages — no login needed to browse
+- [x] Per-browser cart (`localStorage`, `src/lib/cart.ts`) — add to cart without an
+      account; login is only required at checkout, same pattern as orders
+- [x] `/checkout`: shows Mobile Money payment instructions and an optional transaction
+      reference field, then creates a `pending_payment` purchase. **No payment gateway
+      is wired up yet (that's Phase 6)** — this follows the brief's own rule: "do not
+      mark an order as paid based only on a customer clicking a payment button."
+- [x] `/dashboard/purchases` + `/dashboard/purchases/[id]` — order history, with secure
+      signed download links that only appear once an admin has marked the purchase paid
+- [x] `/admin/products` (list/create/edit/delete, with preview-image and file upload)
+      and `/admin/purchases` (list + mark paid/cancelled after manually checking the
+      payment reference against your own Mobile Money/bank account)
+- [x] Cart icon with live item count in the nav; homepage, pricing page and the Digital
+      Products division page all point at the real marketplace now
+- [ ] **Deferred, not built**: product reviews, discount codes. Both are listed in the
+      original brief but are smaller, separable features — revisit after Phase 4 is
+      live-tested if still wanted.
+- [x] **Verified live** (2026-11-08): created a published test product, confirmed it
+      appeared in `/marketplace`, added it to cart, checked out with a fake payment
+      reference, confirmed the download was locked on "awaiting confirmation," marked
+      the purchase paid from `/admin/purchases`, and confirmed the download unlocked
+      on the customer side.
 ## Phase 5 — AI integrations (scripts, captions, chatbot builder) — ⏳ NOT STARTED
 ## Phase 6 — Payment integration (Paystack/Flutterwave), notifications — ⏳ NOT STARTED
 ## Phase 7 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED

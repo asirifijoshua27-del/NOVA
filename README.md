@@ -59,8 +59,9 @@ Supabase web UI, point it at the same database — no code changes needed:
      offers that option)
    - **SSL tab** → Set SSL mode to `Require`
 3. Click **Save**. You'll see `auth` (Supabase's own user tables — don't edit these
-   directly) and `public` (the `profiles`, `enquiries`, `orders`, `order_files` and
-   `order_messages` tables from `schema.sql`) under your new server.
+   directly) and `public` (the `profiles`, `enquiries`, `orders`, `order_files`,
+   `order_messages`, `products`, `purchases` and `purchase_items` tables from
+   `schema.sql`) under your new server.
 
 Treat this connection string like a password — it has full read/write access to your
 database. Never commit it to git or paste it into a public chat.
@@ -90,13 +91,19 @@ database. Never commit it to git or paste it into a public chat.
   Storage bucket with a 10MB-per-file limit and a type allow-list, both enforced by
   Supabase itself (not just the app) — created automatically by `schema.sql`, no manual
   dashboard step needed.
+- **Digital products marketplace**: browse and search real products at `/marketplace`
+  (no login needed), add to a per-browser cart, then check out — which shows Mobile
+  Money payment instructions and creates an order marked "awaiting confirmation."
+  Downloads only unlock once an admin manually verifies the payment and marks it paid
+  from `/admin/purchases` — there is no live payment gateway yet, so nothing is ever
+  auto-marked paid just because someone clicked a button. Add products (with a preview
+  image and the real downloadable file) from `/admin/products`.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
-The digital-products marketplace & checkout, payment integration (Paystack/
-Flutterwave), AI-assisted content generation, and marketing automation. These are large
-pieces of work and are being built in the phases described
-in PROGRESS.md.
+Product reviews, discount codes, a real payment gateway (Paystack/Flutterwave —
+Phase 6, needs your own merchant account), AI-assisted content generation, and
+marketing automation. These are being built in the phases described in PROGRESS.md.
 
 ## Before going live
 

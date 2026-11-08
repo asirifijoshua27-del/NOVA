@@ -108,7 +108,7 @@ export default function Home() {
               </p>
             </div>
             <Link
-              href="/services/digital-products"
+              href="/marketplace"
               className="shrink-0 rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-6 py-3 text-sm font-semibold text-white"
             >
               Browse Products

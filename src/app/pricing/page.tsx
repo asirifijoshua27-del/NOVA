@@ -64,7 +64,7 @@ export default function PricingPage() {
 
       <p className="mt-10 text-sm text-white/50">
         Need digital templates instead? Prices there range from GH₵10 to GH₵100 per item —
-        see the <Link href="/services/digital-products" className="text-brand-blue-400 hover:underline">Digital Products</Link> page.
+        see the <Link href="/marketplace" className="text-brand-blue-400 hover:underline">Marketplace</Link>.
       </p>
     </div>
   );

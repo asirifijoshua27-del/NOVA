@@ -8,6 +8,8 @@ import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import OrderStatusBadge from "@/components/OrderStatusBadge";
 import { divisions } from "@/lib/content";
 import type { Order } from "@/lib/orders";
+import type { Purchase } from "@/lib/products";
+import PurchaseStatusBadge from "@/components/PurchaseStatusBadge";
 
 export const metadata: Metadata = { title: "Customer Dashboard" };
 export const instant = false;
@@ -21,12 +23,21 @@ export default async function DashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const { data: orders } = await supabase
-    .from("orders")
-    .select("*")
-    .eq("customer_id", user.id)
-    .order("created_at", { ascending: false })
-    .returns<Order[]>();
+  const [{ data: orders }, { data: purchases }] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("*")
+      .eq("customer_id", user.id)
+      .order("created_at", { ascending: false })
+      .returns<Order[]>(),
+    supabase
+      .from("purchases")
+      .select("*")
+      .eq("customer_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(3)
+      .returns<Purchase[]>(),
+  ]);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
@@ -83,15 +94,36 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      <div className="mt-10 card-surface rounded-2xl p-6">
-        <h2 className="text-lg font-bold">Your digital downloads</h2>
-        <p className="mt-2 text-sm text-white/60">
-          No purchases yet. The digital products marketplace and secure downloads are
-          built in Phase 4.
-        </p>
-        <Link href="/services/digital-products" className="mt-4 inline-block text-sm font-medium text-brand-blue-400 hover:underline">
-          Browse products →
-        </Link>
+      <div className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Your purchases</h2>
+          <Link href="/marketplace" className="text-sm font-medium text-brand-blue-400 hover:underline">
+            Browse products →
+          </Link>
+        </div>
+
+        {(!purchases || purchases.length === 0) ? (
+          <p className="mt-4 text-sm text-white/60">No purchases yet.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {purchases.map((p) => (
+              <Link
+                key={p.id}
+                href={`/dashboard/purchases/${p.id}`}
+                className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 hover:border-brand-purple-400/40"
+              >
+                <div>
+                  <p className="font-semibold">GH₵{p.total}</p>
+                  <p className="text-xs text-white/50">{new Date(p.created_at).toLocaleDateString()}</p>
+                </div>
+                <PurchaseStatusBadge status={p.status} />
+              </Link>
+            ))}
+            <Link href="/dashboard/purchases" className="inline-block text-sm text-brand-blue-400 hover:underline">
+              See all purchases →
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

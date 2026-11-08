@@ -276,7 +276,170 @@ create policy "Order participants can send messages"
     )
   );
 
--- 6. Promote your own account to admin ------------------------------------
+-- 6. Digital products -------------------------------------------------
+-- The marketplace catalogue. Published products are visible to everyone
+-- (no login needed to browse); only admins can create/edit/delete them.
+
+create table if not exists public.products (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  name text not null,
+  description text not null,
+  category text not null,
+  price numeric(10, 2) not null check (price >= 0),
+  preview_image_path text,
+  file_path text,
+  is_published boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.products enable row level security;
+
+drop trigger if exists products_set_updated_at on public.products;
+create trigger products_set_updated_at
+  before update on public.products
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Anyone can view published products" on public.products;
+create policy "Anyone can view published products"
+  on public.products for select
+  using (is_published or public.is_admin());
+
+drop policy if exists "Admins can manage products" on public.products;
+create policy "Admins can manage products"
+  on public.products for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- Public bucket for preview thumbnails — these are just marketing images,
+-- shown in the catalogue grid, so there is nothing to protect.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-previews', 'product-previews', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Anyone can view product previews" on storage.objects;
+create policy "Anyone can view product previews"
+  on storage.objects for select
+  using (bucket_id = 'product-previews');
+
+drop policy if exists "Admins can manage product previews" on storage.objects;
+create policy "Admins can manage product previews"
+  on storage.objects for all
+  using (bucket_id = 'product-previews' and public.is_admin())
+  with check (bucket_id = 'product-previews' and public.is_admin());
+
+-- Private bucket for the actual downloadable files — only unlocked for a
+-- customer once their purchase of that product is marked "paid" (see below).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-files', 'product-files', false, 20971520,
+  array[
+    'application/pdf', 'application/zip',
+    'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'image/png', 'image/jpeg', 'text/csv'
+  ]
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Admins can manage product files" on storage.objects;
+create policy "Admins can manage product files"
+  on storage.objects for all
+  using (bucket_id = 'product-files' and public.is_admin())
+  with check (bucket_id = 'product-files' and public.is_admin());
+
+-- 7. Purchases -----------------------------------------------------------
+-- A cart's worth of products becomes one "purchase". There is no live
+-- payment gateway yet (Phase 6), so every purchase starts as
+-- 'pending_payment' with a customer-entered payment reference (e.g. a
+-- Mobile Money transaction ID), and only moves to 'paid' once an admin has
+-- manually checked that reference against their own momo/bank account and
+-- approved it. Downloads only unlock after that — never on checkout alone.
+
+create table if not exists public.purchases (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'pending_payment'
+    check (status in ('pending_payment', 'paid', 'cancelled')),
+  total numeric(10, 2) not null check (total >= 0),
+  payment_reference text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.purchases enable row level security;
+
+drop trigger if exists purchases_set_updated_at on public.purchases;
+create trigger purchases_set_updated_at
+  before update on public.purchases
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Customers can view their own purchases" on public.purchases;
+create policy "Customers can view their own purchases"
+  on public.purchases for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+drop policy if exists "Customers can create their own purchases" on public.purchases;
+create policy "Customers can create their own purchases"
+  on public.purchases for insert
+  with check (auth.uid() = customer_id and status = 'pending_payment');
+
+drop policy if exists "Admins can update purchases" on public.purchases;
+create policy "Admins can update purchases"
+  on public.purchases for update
+  using (public.is_admin());
+
+create table if not exists public.purchase_items (
+  id uuid primary key default gen_random_uuid(),
+  purchase_id uuid not null references public.purchases (id) on delete cascade,
+  product_id uuid not null references public.products (id),
+  unit_price numeric(10, 2) not null,
+  quantity int not null default 1 check (quantity > 0)
+);
+
+alter table public.purchase_items enable row level security;
+
+drop policy if exists "Purchase participants can view items" on public.purchase_items;
+create policy "Purchase participants can view items"
+  on public.purchase_items for select
+  using (
+    public.is_admin()
+    or exists (select 1 from public.purchases p where p.id = purchase_id and p.customer_id = auth.uid())
+  );
+
+drop policy if exists "Customers can add items to their own purchase" on public.purchase_items;
+create policy "Customers can add items to their own purchase"
+  on public.purchase_items for insert
+  with check (
+    exists (select 1 from public.purchases p where p.id = purchase_id and p.customer_id = auth.uid())
+  );
+
+-- Files are stored at "<product_id>/<filename>" — a customer can read one
+-- only through a purchase_items row proving they paid for that product.
+drop policy if exists "Paid customers can download their product files" on storage.objects;
+create policy "Paid customers can download their product files"
+  on storage.objects for select
+  using (
+    bucket_id = 'product-files'
+    and (
+      public.is_admin()
+      or exists (
+        select 1 from public.purchase_items pi
+        join public.purchases p on p.id = pi.purchase_id
+        where pi.product_id::text = (storage.foldername(name))[1]
+          and p.customer_id = auth.uid()
+          and p.status = 'paid'
+      )
+    )
+  );
+
+-- 8. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

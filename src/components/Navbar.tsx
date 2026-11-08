@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { navLinks, siteConfig } from "@/lib/content";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/client";
+import { getCartCount } from "@/lib/cart";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -20,6 +22,13 @@ export default function Navbar() {
       setLoggedIn(Boolean(session?.user));
     });
     return () => subscription.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    setCartCount(getCartCount());
+    const handler = () => setCartCount(getCartCount());
+    window.addEventListener("cart-updated", handler);
+    return () => window.removeEventListener("cart-updated", handler);
   }, []);
 
   return (
@@ -42,6 +51,18 @@ export default function Navbar() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
+          <Link
+            href="/cart"
+            aria-label="Cart"
+            className="relative text-sm font-medium text-white/80 transition hover:text-white"
+          >
+            🛒
+            {cartCount > 0 && (
+              <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-brand-purple-500 text-[10px] font-bold text-white">
+                {cartCount}
+              </span>
+            )}
+          </Link>
           <Link
             href={loggedIn ? "/dashboard" : "/login"}
             className="text-sm font-medium text-white/80 transition hover:text-white"
@@ -79,6 +100,13 @@ export default function Navbar() {
                 {link.label}
               </Link>
             ))}
+            <Link
+              href="/cart"
+              onClick={() => setOpen(false)}
+              className="text-sm font-medium text-white/85"
+            >
+              🛒 Cart{cartCount > 0 ? ` (${cartCount})` : ""}
+            </Link>
             <Link
               href={loggedIn ? "/dashboard" : "/login"}
               onClick={() => setOpen(false)}

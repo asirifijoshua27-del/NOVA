@@ -75,25 +75,44 @@ export default async function DivisionPage({
       </div>
 
       <div className="card-surface mt-14 rounded-2xl p-8 text-center">
-        <h2 className="text-xl font-bold">Ready to order {division.shortName.toLowerCase()}?</h2>
-        <p className="mt-2 text-sm text-white/60">
-          Create an account to submit a brief and track its progress, or just send us a
-          quick question first.
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
-          <Link
-            href={`/dashboard/orders/new?division=${division.slug}`}
-            className="inline-block rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-6 py-3 text-sm font-semibold text-white"
-          >
-            Start an Order
-          </Link>
-          <Link
-            href={`/contact?service=${division.slug}`}
-            className="inline-block text-sm font-medium text-brand-blue-400 hover:underline"
-          >
-            Or just ask a question →
-          </Link>
-        </div>
+        {division.slug === "digital-products" ? (
+          <>
+            <h2 className="text-xl font-bold">Ready to browse?</h2>
+            <p className="mt-2 text-sm text-white/60">
+              These are ready-made files — pick one, pay, and download. No brief needed.
+            </p>
+            <div className="mt-6">
+              <Link
+                href="/marketplace"
+                className="inline-block rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-6 py-3 text-sm font-semibold text-white"
+              >
+                Browse Products
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="text-xl font-bold">Ready to order {division.shortName.toLowerCase()}?</h2>
+            <p className="mt-2 text-sm text-white/60">
+              Create an account to submit a brief and track its progress, or just send us a
+              quick question first.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
+              <Link
+                href={`/dashboard/orders/new?division=${division.slug}`}
+                className="inline-block rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-6 py-3 text-sm font-semibold text-white"
+              >
+                Start an Order
+              </Link>
+              <Link
+                href={`/contact?service=${division.slug}`}
+                className="inline-block text-sm font-medium text-brand-blue-400 hover:underline"
+              >
+                Or just ask a question →
+              </Link>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
