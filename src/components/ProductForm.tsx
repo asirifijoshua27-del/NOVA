@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadPreviewImage, uploadProductFile, validatePreviewImage, validateProductFile } from "@/lib/uploadProductFile";
 import type { Product } from "@/lib/products";
+import AiAssistButton from "@/components/AiAssistButton";
 
 function slugify(value: string): string {
   return value
@@ -14,7 +15,7 @@ function slugify(value: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
-export default function ProductForm({ product }: { product?: Product }) {
+export default function ProductForm({ product, aiEnabled = false }: { product?: Product; aiEnabled?: boolean }) {
   const router = useRouter();
   const isEditing = Boolean(product);
 
@@ -133,13 +134,23 @@ export default function ProductForm({ product }: { product?: Product }) {
       </div>
 
       <div>
-        <label htmlFor="description" className="text-sm font-medium text-white/80">Description</label>
+        <div className="flex items-center justify-between">
+          <label htmlFor="description" className="text-sm font-medium text-white/80">Description</label>
+          {aiEnabled && (
+            <AiAssistButton
+              task="product-description"
+              getInput={() => `Product: ${name}. Category: ${category}. Notes: ${description}`}
+              onResult={setDescription}
+            />
+          )}
+        </div>
         <textarea
           id="description"
           required
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+          placeholder={aiEnabled ? "Fill in name/category above, add a quick note here, then click “Help me write this”" : undefined}
           className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400"
         />
       </div>

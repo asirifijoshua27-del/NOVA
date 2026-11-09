@@ -1,0 +1,80 @@
+import "server-only";
+import { GoogleGenAI } from "@google/genai";
+
+// Server-only — never import this file from a Client Component. The key
+// stays in process.env and is never sent to the browser.
+//
+// Uses Google's Gemini API rather than a paid-credits provider: the free
+// tier (no card required) fits the brief's "launch with zero cedis"
+// requirement better than a prepaid-credit API would.
+
+export function isAiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY);
+}
+
+let client: GoogleGenAI | null = null;
+function getClient(): GoogleGenAI {
+  if (!client) client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  return client;
+}
+
+// "flash-lite" is Google's fast/cheap tier, well suited to these short
+// assist/chat tasks. gemini-2.5-flash and gemini-3.8-flash were both tried
+// first: the former 404s for new accounts (deprecated), the latter is a
+// brand-new model that returned 503 "high demand" during testing — if this
+// ever acts up again, run `node -e` against ai.models.list() to see what's
+// currently available for this key, or check aistudio.google.com/docs.
+const MODEL = "gemini-3.1-flash-lite";
+
+export type AiTask = "expand-brief" | "product-description";
+
+// System prompts are chosen server-side by task name, never accepted from
+// the client — a caller can only pick which built-in prompt runs, not
+// supply its own, which keeps this endpoint safe from prompt injection
+// through the request body.
+const SYSTEM_PROMPTS: Record<AiTask, string> = {
+  "expand-brief":
+    "You help customers of a Ghanaian creative studio turn a short, rough idea " +
+    "into a clear, complete order brief. Write 3-6 sentences covering: what's " +
+    "needed, who it's for, key message or content, and any style/format " +
+    "preferences implied by the input. Do not invent a deadline, budget, or " +
+    "contact details. Write in plain, friendly English. Output only the brief " +
+    "text — no headings, no preamble, no quotation marks.",
+  "product-description":
+    "You write short marketing descriptions for digital products (templates, " +
+    "ebooks, forms) sold on a Ghanaian creative studio's marketplace. Given a " +
+    "product name, category and short notes, write a 2-4 sentence description " +
+    "that explains what it is, who it's for, and why it's useful. Do not " +
+    "invent specific features, page counts, or file formats that weren't " +
+    "mentioned. Output only the description text — no headings, no preamble.",
+};
+
+export async function generateAssistText(task: AiTask, userInput: string): Promise<string> {
+  const response = await getClient().models.generateContent({
+    model: MODEL,
+    contents: userInput,
+    config: { systemInstruction: SYSTEM_PROMPTS[task] },
+  });
+
+  return (response.text ?? "").trim();
+}
+
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+
+export async function generateChatReply(systemPrompt: string, history: ChatMessage[]): Promise<string> {
+  // The Gemini API uses "model" for the assistant role and a `parts` array
+  // for message content, unlike the user/assistant + content-string shape
+  // used elsewhere in this app — translate at the boundary here.
+  const contents = history.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+
+  const response = await getClient().models.generateContent({
+    model: MODEL,
+    contents,
+    config: { systemInstruction: systemPrompt },
+  });
+
+  return (response.text ?? "").trim();
+}

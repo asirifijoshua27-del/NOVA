@@ -5,8 +5,17 @@ import { useState } from "react";
 import { divisions } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import { uploadOrderFile, validateFile } from "@/lib/uploadOrderFile";
+import AiAssistButton from "@/components/AiAssistButton";
 
-export default function NewOrderForm({ userId, defaultDivision }: { userId: string; defaultDivision?: string }) {
+export default function NewOrderForm({
+  userId,
+  defaultDivision,
+  aiEnabled,
+}: {
+  userId: string;
+  defaultDivision?: string;
+  aiEnabled: boolean;
+}) {
   const router = useRouter();
   const [division, setDivision] = useState(defaultDivision ?? divisions[0].slug);
   const [title, setTitle] = useState("");
@@ -93,7 +102,19 @@ export default function NewOrderForm({ userId, defaultDivision }: { userId: stri
       </div>
 
       <div>
-        <label htmlFor="brief" className="text-sm font-medium text-white/80">Brief</label>
+        <div className="flex items-center justify-between">
+          <label htmlFor="brief" className="text-sm font-medium text-white/80">Brief</label>
+          {aiEnabled && (
+            <AiAssistButton
+              task="expand-brief"
+              getInput={() => {
+                const divisionName = divisions.find((d) => d.slug === division)?.name ?? division;
+                return `Division: ${divisionName}. Title: ${title}. Idea: ${brief}`;
+              }}
+              onResult={setBrief}
+            />
+          )}
+        </div>
         <textarea
           id="brief"
           required
@@ -101,9 +122,14 @@ export default function NewOrderForm({ userId, defaultDivision }: { userId: stri
           maxLength={4000}
           value={brief}
           onChange={(e) => setBrief(e.target.value)}
-          placeholder="Describe what you need, any deadlines, colours, text to include, etc."
+          placeholder="Jot down a quick idea, or write the full brief yourself — deadlines, colours, text to include, etc."
           className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400"
         />
+        {aiEnabled && (
+          <p className="mt-1 text-xs text-white/40">
+            Type a quick idea above, then click &quot;Help me write this&quot; to expand it into a full brief.
+          </p>
+        )}
       </div>
 
       <div>

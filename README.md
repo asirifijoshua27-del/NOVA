@@ -98,12 +98,26 @@ database. Never commit it to git or paste it into a public chat.
   from `/admin/purchases` — there is no live payment gateway yet, so nothing is ever
   auto-marked paid just because someone clicked a button. Add products (with a preview
   image and the real downloadable file) from `/admin/products`.
+- **AI features** (need `GEMINI_API_KEY` in `.env.local` — see `.env.example`). Uses
+  Google's Gemini API (free tier, no card required) rather than a paid-credits
+  provider, in line with the brief's "launch with zero cedis" goal — get a key at
+  [aistudio.google.com/apikey](https://aistudio.google.com/apikey). An "✨ Help me
+  write this" button on the order form expands a quick idea into a full brief, and the
+  same on the admin product form writes a marketing description from a product
+  name/category/notes. A site-wide chat widget (bubble above the WhatsApp button)
+  answers questions about the business. **None of this requires the key to work at
+  all** — without it, the write-for-me buttons are simply hidden, and the chat widget
+  runs a built-in keyword-matching FAQ bot instead (see `src/lib/chatFallback.ts`), per
+  the brief's own rule that AI-dependent features must keep working when AI is
+  unavailable. The same fallback also kicks in automatically if a live AI call fails or
+  gets rate-limited, not just when the key is missing entirely.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
 Product reviews, discount codes, a real payment gateway (Paystack/Flutterwave —
-Phase 6, needs your own merchant account), AI-assisted content generation, and
-marketing automation. These are being built in the phases described in PROGRESS.md.
+Phase 6, needs your own merchant account), and marketing automation (campaign
+planner, referral tracking). These are being built in the phases described in
+PROGRESS.md.
 
 ## Before going live
 

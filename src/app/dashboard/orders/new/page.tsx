@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
+import { isAiConfigured } from "@/lib/ai";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import NewOrderForm from "./NewOrderForm";
 
@@ -27,7 +28,7 @@ export default async function NewOrderPage({
         work begins.
       </p>
       <div className="mt-8">
-        <NewOrderForm userId={user.id} defaultDivision={division} />
+        <NewOrderForm userId={user.id} defaultDivision={division} aiEnabled={isAiConfigured()} />
       </div>
     </div>
   );

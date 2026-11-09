@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
+import { isAiConfigured } from "@/lib/ai";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ProductForm from "@/components/ProductForm";
 
@@ -19,7 +20,7 @@ export default async function NewProductPage() {
       <Link href="/admin/products" className="text-sm text-brand-blue-400 hover:underline">← Products</Link>
       <h1 className="mt-4 text-3xl font-extrabold">New product</h1>
       <div className="mt-6">
-        <ProductForm />
+        <ProductForm aiEnabled={isAiConfigured()} />
       </div>
     </div>
   );

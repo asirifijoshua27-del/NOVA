@@ -101,7 +101,89 @@ Tracks progress against the 7-phase plan from the original brief. Updated as wor
       reference, confirmed the download was locked on "awaiting confirmation," marked
       the purchase paid from `/admin/purchases`, and confirmed the download unlocked
       on the customer side.
-## Phase 5 — AI integrations (scripts, captions, chatbot builder) — ⏳ NOT STARTED
+## Phase 5 — AI integrations — ✅ DONE (code-complete; scoped down, see below)
+The brief lists ten AI use-cases (scripts, captions, business/product descriptions,
+marketing copy, chatbot responses, enquiry classification, design brief generation,
+digital product drafting, video concepts). Building all ten as separate shallow
+features would be worse than a few done well, so this phase covers the ones with the
+clearest, most reusable payoff — the rest are listed as deferred below, not silently
+dropped.
+
+- [x] `src/lib/ai.ts` — server-only (`import "server-only"` enforces this at build
+      time) wrapper around Google's Gemini API (`@google/genai`, model
+      `gemini-2.5-flash`). Chosen over Anthropic's API specifically because Gemini's
+      free tier needs no card at all, fitting the brief's "launch with zero cedis"
+      requirement better than a prepaid-credits provider. `isAiConfigured()` gates
+      every AI feature; nothing hardcodes a key — it's read from `GEMINI_API_KEY` only.
+- [x] `POST /api/ai/assist` — one endpoint, two server-chosen system prompts
+      (`expand-brief`, `product-description`); the client can only pick a task name,
+      never supply its own prompt, which closes off prompt-injection-via-request-body.
+      Requires a logged-in account (cheap abuse guard, not a security boundary).
+  - **Covers**: advertising script / video concept / design brief generation (the
+    order-brief expander's prompt adapts to whichever division was selected),
+    product descriptions, digital product drafting, and general marketing copy for
+    those descriptions.
+  - Wired into `/dashboard/orders/new` (expand a quick idea into a full brief) and
+    `/admin/products/new` + edit (write a product description from name/category/notes).
+    Both buttons are hidden entirely when AI isn't configured — not shown disabled.
+- [x] Site-wide AI support chat widget (bubble above the WhatsApp button, every page) — answers
+      questions grounded only in this app's own `content.ts` data (services, FAQ);
+      instructed not to invent prices or policies, and to hand off anything it can't
+      answer to `/contact` or WhatsApp. **Covers**: chatbot responses.
+- [x] **Real rule-based fallback** (`src/lib/chatFallback.ts`), not just an error
+      message: keyword-overlap matching against the existing FAQ/division content.
+      This runs (a) whenever `GEMINI_API_KEY` isn't set — the widget never even
+      calls the server in that case — and (b) automatically if a live AI call fails
+      or the endpoint's rate limit trips, so the chatbot keeps answering either way.
+      This is the brief's own explicit requirement ("provide a rule-based chatbot
+      fallback when AI services are unavailable"), not an afterthought.
+- [x] Basic abuse guard on the public, unauthenticated chat endpoint: an in-memory
+      per-IP rate limit (15 messages / 10 minutes). Noted as a known limitation in
+      the code comment — it resets on restart and isn't shared across instances, fine
+      for a single small-business deployment, worth revisiting if this ever scales
+      behind a load balancer.
+- [ ] **Deferred, not built**: a standalone social-media caption generator, a general
+      marketing-copy tool decoupled from products, and automatic enquiry
+      classification/tagging on the contact form (would add AI latency to a form that
+      should stay fast and reliable). All smaller, separable additions — revisit if
+      still wanted after this phase is live-tested.
+- [ ] **You'll need to**: get a free API key from aistudio.google.com/apikey and add
+      it to `.env.local` as `GEMINI_API_KEY` to turn any of this on — everything above
+      works (via its fallback) with zero AI configuration too.
+- [x] **Verified live** (no AI key — exactly the common case for someone just starting
+      out): the "not configured" fallback was fully exercised end-to-end, not just
+      inspected in code. Two real bugs surfaced and were fixed:
+      1. The chat bubble's position (`bottom-5 left-5`) collided with Next.js's own
+         dev-mode indicator badge, which sits in the same corner — moved the widget to
+         stack above the WhatsApp button (`bottom-24 right-5`) instead, which also
+         keeps every floating control on one side.
+      2. Asked "how much does a logo cost?" and got only the generic "not sure" reply
+         — the fallback matcher searched FAQs and division *descriptions* but not
+         division *offerings* or the actual price list, so a specific product/price
+         question like this had nothing to match against. Fixed by having
+         `chatFallback.ts` also search `servicePricing` and each division's
+         `offerings` array; the same question now correctly answers
+         "Logo design: From GH₵100." Re-verified a plain FAQ question
+         ("can I get revisions?") still matches correctly too.
+- [x] **Verified live against a real Gemini API key** (2026-11-09) — the AI chat path
+      specifically (brief expansion and product descriptions weren't retested this
+      session since they need a logged-in session, which couldn't be driven from this
+      side; same limitation as every Supabase-gated flow in earlier phases). Two real
+      issues surfaced and were fixed:
+      1. `gemini-3.8-flash` (what the API itself had recommended after `gemini-2.5-flash`
+         404'd for new accounts) returned `503 UNAVAILABLE: high demand` — a brand-new
+         model still under heavy load, not a bug. Queried `ai.models.list()` for this
+         key, tried a few candidates, and switched to `gemini-3.1-flash-lite`, which
+         answered correctly in ~2 seconds. If this model ever has the same problem,
+         the same `ai.models.list()` check is the way to find a current alternative.
+      2. The model naturally writes `**bold**` markdown, which rendered as literal
+         asterisks since the chat widget only displays plain text — fixed by adding an
+         explicit "plain text only, no markdown" instruction to the system prompt
+         rather than adding a markdown renderer.
+      Confirmed the final response is genuinely contextual (asked "I run a small
+      bakery in Kumasi, what would you recommend?" and got a real, grounded
+      recommendation, not a canned answer) and ran clean through curl, a fresh
+      browser tab, and the actual chat widget UI.
 ## Phase 6 — Payment integration (Paystack/Flutterwave), notifications — ⏳ NOT STARTED
 ## Phase 7 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
@@ -116,3 +198,10 @@ Tracks progress against the 7-phase plan from the original brief. Updated as wor
   tooling (not shipped in production, not related to Supabase). Fixing them requires a
   breaking `eslint-config-next` downgrade — left alone intentionally; revisit later.
 - Used `src/proxy.ts`, not `middleware.ts` — Next.js 16 renamed the file convention.
+- Built Phase 5's AI layer against the Anthropic API first, then switched it to
+  Google's Gemini API (`@google/genai`) when the user hit Anthropic's prepaid-credit
+  requirement and asked about alternatives. Gemini's free tier needs no card, which
+  fits the "zero cedis to launch" goal directly — a cleaner fit than paying up front
+  for a feature that already has a full no-AI fallback. If Gemini's free-tier limits
+  (rate limits, not unlimited) ever become a problem, Anthropic remains a drop-in
+  swap — the app only touches Gemini through `src/lib/ai.ts`.

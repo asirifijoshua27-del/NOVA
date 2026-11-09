@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
+import { isAiConfigured } from "@/lib/ai";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ProductForm from "@/components/ProductForm";
 import type { Product } from "@/lib/products";
@@ -35,7 +36,7 @@ export default async function EditProductPage({
       </div>
       <h1 className="mt-4 text-3xl font-extrabold">Edit product</h1>
       <div className="mt-6">
-        <ProductForm product={product} />
+        <ProductForm product={product} aiEnabled={isAiConfigured()} />
       </div>
     </div>
   );
