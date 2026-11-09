@@ -27,6 +27,14 @@ export default async function PurchasePage({
   const { data: purchase } = await supabase.from("purchases").select("*").eq("id", id).single<Purchase>();
   if (!purchase || purchase.customer_id !== user.id) return notFound();
 
+  const { data: transaction } = await supabase
+    .from("transactions")
+    .select("provider, reference, status, paid_at")
+    .eq("purchase_id", id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const { data: itemRows } = await supabase
     .from("purchase_items")
     .select("*, product:products(*)")
@@ -89,6 +97,13 @@ export default async function PurchasePage({
         <p className="font-semibold">Total paid</p>
         <p className="text-xl font-bold text-brand-gold-400">GH₵{purchase.total}</p>
       </div>
+
+      {transaction && (
+        <div className="mt-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-white/50">
+          Paid via {transaction.provider === "paystack" ? "Paystack" : transaction.provider} · ref: {transaction.reference}
+          {transaction.paid_at && ` · ${new Date(transaction.paid_at).toLocaleString()}`}
+        </div>
+      )}
     </div>
   );
 }

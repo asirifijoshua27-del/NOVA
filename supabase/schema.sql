@@ -439,7 +439,51 @@ create policy "Paid customers can download their product files"
     )
   );
 
--- 8. Promote your own account to admin ------------------------------------
+-- 8. Payment transactions -------------------------------------------------
+-- One row per Paystack transaction attempt against a purchase. Separate
+-- from `purchases.status`/`payment_reference` (which still cover the manual
+-- Mobile Money fallback from Phase 4) because a purchase can have more than
+-- one payment attempt, and because this is the real audit trail/receipt —
+-- amount, provider reference, and the raw verified response, all set only
+-- by code that has actually confirmed payment with Paystack.
+--
+-- Deliberately has NO insert/update policy for the anon or authenticated
+-- roles. Every write comes from server code using the Supabase *service
+-- role* key (src/lib/supabase/serviceClient.ts), which bypasses RLS — never
+-- from a customer or admin editing a row by hand. That is the point: a
+-- transaction's status must only ever reflect what Paystack actually
+-- confirmed, via the initialize/verify/webhook code in src/lib/paystack.ts.
+
+create table if not exists public.transactions (
+  id uuid primary key default gen_random_uuid(),
+  purchase_id uuid not null references public.purchases (id) on delete cascade,
+  provider text not null default 'paystack',
+  reference text not null unique,
+  status text not null default 'pending' check (status in ('pending', 'success', 'failed', 'abandoned', 'refunded')),
+  amount numeric(10, 2) not null,
+  currency text not null default 'GHS',
+  paid_at timestamptz,
+  raw_payload jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.transactions enable row level security;
+
+drop trigger if exists transactions_set_updated_at on public.transactions;
+create trigger transactions_set_updated_at
+  before update on public.transactions
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Customers can view their own transactions" on public.transactions;
+create policy "Customers can view their own transactions"
+  on public.transactions for select
+  using (
+    public.is_admin()
+    or exists (select 1 from public.purchases p where p.id = purchase_id and p.customer_id = auth.uid())
+  );
+
+-- 9. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

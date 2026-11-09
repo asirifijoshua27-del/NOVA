@@ -184,7 +184,65 @@ dropped.
       bakery in Kumasi, what would you recommend?" and got a real, grounded
       recommendation, not a canned answer) and ran clean through curl, a fresh
       browser tab, and the actual chat widget UI.
-## Phase 6 — Payment integration (Paystack/Flutterwave), notifications — ⏳ NOT STARTED
+## Phase 6 — Payment integration — ✅ DONE (code-complete; re-run schema.sql)
+The brief said to investigate current Ghana availability/fees before building, not
+just pick a name — this is what was actually confirmed, not estimated:
+
+- [x] **Researched on Paystack's and Flutterwave's own pages, not third-party blog
+      estimates** (which disagreed with each other by up to 2x on both providers'
+      fees). Confirmed from Paystack's live Ghana pricing page: **1.95% per
+      transaction** (cards, Mobile Money, bank transfer, local and international),
+      **zero** integration fee, **zero** monthly fee, T+1 settlement, GH₵50 minimum
+      bank payout (none for Mobile Money payout). Flutterwave's official pricing page
+      returned HTTP 403 to automated fetches both times it was tried, and third-party
+      estimates for it ranged 1.4%–2.6% with no two sources agreeing — so **Paystack**
+      was chosen on confirmed numbers rather than a guess. Also confirmed: test-mode
+      API keys need zero business verification (dummy test cards and a test MTN MoMo
+      number are provided), so the whole flow could be built and tested for free before
+      any real KYC step.
+- [x] `transactions` table added to `supabase/schema.sql` — the real audit
+      trail/receipt (provider, reference, amount, verified response), separate from
+      `purchases.payment_reference` which still covers the Phase 4 manual flow. It has
+      **no insert/update policy for any logged-in role** — only server code using the
+      Supabase service-role key can write to it, so a transaction's status can only
+      ever reflect what Paystack actually confirmed, never a hand-edited row.
+- [x] `src/lib/paystack.ts` — plain `fetch()` calls (no SDK needed for two REST
+      endpoints), covering: initialize transaction, verify transaction, webhook
+      signature verification (HMAC SHA512 per Paystack's documented algorithm,
+      constant-time comparison, 300-second replay tolerance), and a single
+      `finalizeTransactionIfPaid()` used by both the checkout-callback page and the
+      webhook handler — whichever fires first confirms the payment, the other is a
+      safe no-op. **Always re-verifies with Paystack's API and checks the amount
+      matches** before marking anything paid — never trusts the client redirect or
+      the webhook payload's claims alone.
+- [x] `/checkout` now offers a real "Pay with Paystack" button when configured,
+      alongside a still-available "pay via Mobile Money directly" manual option for
+      customers who prefer it; falls back to Phase 4's manual-only flow entirely when
+      Paystack isn't configured — zero regression either way.
+- [x] Customer (`/dashboard/purchases/[id]`) and admin (`/admin/purchases/[id]`) pages
+      now show the real transaction/receipt info (provider, reference, status, paid
+      date) when one exists.
+- [ ] **Deferred, not built**: refund processing through the app, and automated email
+      receipts/notifications. Refunds: process them in Paystack's own dashboard, then
+      mark the transaction `refunded` by hand (the schema already allows that status) —
+      a full refund-API integration is a separable addition, not core to taking
+      payments correctly. Notifications: the brief's Phase 6 also mentions these;
+      email sending needs its own provider decision and is being treated as its own
+      small phase rather than bolted onto this one.
+- [ ] **You'll need to**: re-run the updated `supabase/schema.sql`, create a free
+      Paystack account, and add `PAYSTACK_SECRET_KEY` + `PAYSTACK_WEBHOOK_SECRET` +
+      `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` — see README for exact steps.
+- [x] **Verified live** (2026-11-09) against a real Paystack test account: real card
+      payment (`4084 0840 8408 4081`) through Paystack's actual hosted checkout,
+      redirected back to `/checkout/callback`, verified server-side, purchase marked
+      `paid`, download unlocked — confirmed on the purchase page ("Paid" badge,
+      working Download button, real reference + timestamp from Paystack).
+      One real bug surfaced: forgot to remind the user to re-run `schema.sql` after
+      adding the Paystack keys, so the `transactions` insert failed with a generic
+      500 (the table didn't exist yet). Added a `console.error` for that failure path
+      so it's diagnosable immediately next time, and the schema re-run fixed it.
+      Webhook not yet tested (needs a public URL via ngrok or similar — the
+      callback-page verification already covers the core flow on its own).
 ## Phase 7 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made
@@ -205,3 +263,11 @@ dropped.
   for a feature that already has a full no-AI fallback. If Gemini's free-tier limits
   (rate limits, not unlimited) ever become a problem, Anthropic remains a drop-in
   swap — the app only touches Gemini through `src/lib/ai.ts`.
+- `SUPABASE_SERVICE_ROLE_KEY` was deliberately left out of `.env.example` during
+  Phase 2 (nothing used it yet, and it's the most dangerous key in the whole app —
+  full read/write, bypasses every RLS policy). Phase 6 brought it back because payment
+  confirmation genuinely needs it: the checkout-callback page and webhook both run
+  with no customer session to authenticate against, so there's no other correct way
+  for them to write a `paid` status. It's used in exactly two places
+  (`src/lib/supabase/serviceClient.ts`, consumed only by `src/lib/paystack.ts`) and
+  nowhere else — never reach for it as a shortcut around RLS elsewhere.

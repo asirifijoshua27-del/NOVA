@@ -39,6 +39,12 @@ export default async function AdminPurchasePage({
     .eq("purchase_id", id)
     .returns<(PurchaseItem & { product: Pick<Product, "name"> })[]>();
 
+  const { data: transactions } = await supabase
+    .from("transactions")
+    .select("id, provider, reference, status, amount, paid_at, created_at")
+    .eq("purchase_id", id)
+    .order("created_at", { ascending: false });
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
       <Link href="/admin/purchases" className="text-sm text-brand-blue-400 hover:underline">← All purchases</Link>
@@ -71,6 +77,23 @@ export default async function AdminPurchasePage({
           ))}
         </div>
       </div>
+
+      {transactions && transactions.length > 0 && (
+        <div className="mt-6 card-surface rounded-2xl p-5">
+          <h2 className="text-sm font-semibold text-white/70">Payment attempts</h2>
+          <div className="mt-3 space-y-2">
+            {transactions.map((t) => (
+              <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-mono text-xs text-white/60">{t.reference}</span>
+                <span className="text-xs text-white/40">{t.provider} · GH₵{t.amount}</span>
+                <span className={`text-xs font-semibold ${t.status === "success" ? "text-emerald-300" : t.status === "pending" ? "text-amber-300" : "text-red-300"}`}>
+                  {t.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6">
         <PurchaseStatusControls purchaseId={purchase.id} status={purchase.status} />

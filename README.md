@@ -60,11 +60,40 @@ Supabase web UI, point it at the same database — no code changes needed:
    - **SSL tab** → Set SSL mode to `Require`
 3. Click **Save**. You'll see `auth` (Supabase's own user tables — don't edit these
    directly) and `public` (the `profiles`, `enquiries`, `orders`, `order_files`,
-   `order_messages`, `products`, `purchases` and `purchase_items` tables from
-   `schema.sql`) under your new server.
+   `order_messages`, `products`, `purchases`, `purchase_items` and `transactions`
+   tables from `schema.sql`) under your new server.
 
 Treat this connection string like a password — it has full read/write access to your
 database. Never commit it to git or paste it into a public chat.
+
+## Connecting real payments (Paystack, free tier)
+
+Confirmed on Paystack's own Ghana pricing page (not a third-party estimate): **1.95%
+per transaction**, zero integration fee, zero monthly fee — you only ever pay the
+percentage on money that actually comes in. Supports Mobile Money (MTN, Telecel,
+AirtelTigo), card, and Apple Pay.
+
+1. Create a free account at [dashboard.paystack.com/#/signup](https://dashboard.paystack.com/#/signup).
+2. **Settings → API Keys & Webhooks** → copy the **Test Secret Key** (starts `sk_test_`)
+   — this needs no business verification at all, so you can build and fully test the
+   whole payment flow for free before ever going live.
+3. On the same page, set your webhook URL (once deployed) to
+   `https://your-domain.com/api/payments/paystack/webhook`, then copy its **signing
+   secret**.
+4. Add both to `.env.local` as `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`.
+5. You'll also need `SUPABASE_SERVICE_ROLE_KEY` (from Supabase **Settings → API**) —
+   payment confirmation writes to the database from server code that has no customer
+   session (the Paystack callback and webhook), so it uses this admin-level key instead
+   of the usual per-user one. **Keep this one especially private** — it bypasses every
+   database security rule in `schema.sql`.
+6. Testing locally: Paystack's webhook can't reach `localhost` directly — use
+   [ngrok](https://ngrok.com) (free) to get a public URL that forwards to your dev
+   server, and put that ngrok URL in step 3 instead. The checkout-success page also
+   confirms payment on its own, so you can test the whole buy flow without a working
+   webhook; the webhook exists as a reliability backstop.
+
+Until this is configured, `/checkout` just shows the Phase 4 manual Mobile Money flow
+— nothing breaks, it simply doesn't offer instant online payment yet.
 
 ## What actually works right now
 
@@ -92,12 +121,18 @@ database. Never commit it to git or paste it into a public chat.
   Supabase itself (not just the app) — created automatically by `schema.sql`, no manual
   dashboard step needed.
 - **Digital products marketplace**: browse and search real products at `/marketplace`
-  (no login needed), add to a per-browser cart, then check out — which shows Mobile
-  Money payment instructions and creates an order marked "awaiting confirmation."
-  Downloads only unlock once an admin manually verifies the payment and marks it paid
-  from `/admin/purchases` — there is no live payment gateway yet, so nothing is ever
-  auto-marked paid just because someone clicked a button. Add products (with a preview
-  image and the real downloadable file) from `/admin/products`.
+  (no login needed), add to a per-browser cart, then check out. Add products (with a
+  preview image and the real downloadable file) from `/admin/products`.
+- **Real payments** (need `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET` and
+  `SUPABASE_SERVICE_ROLE_KEY` — see "Connecting real payments" above): checkout offers
+  instant card/Mobile Money payment through Paystack. The download only unlocks after
+  the payment is independently re-verified with Paystack's API (never trusted from the
+  browser redirect alone) by **both** the checkout-success page and a signature-checked
+  webhook — whichever confirms first wins, the other is a safe no-op. Every attempt is
+  recorded in the `transactions` table as a real audit trail/receipt. Without Paystack
+  configured, checkout falls back to the Phase 4 manual Mobile Money flow — an admin
+  verifies the payment by hand and marks it paid from `/admin/purchases`, so nothing is
+  ever auto-marked paid just because a button was clicked.
 - **AI features** (need `GEMINI_API_KEY` in `.env.local` — see `.env.example`). Uses
   Google's Gemini API (free tier, no card required) rather than a paid-credits
   provider, in line with the brief's "launch with zero cedis" goal — get a key at
@@ -114,10 +149,10 @@ database. Never commit it to git or paste it into a public chat.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
-Product reviews, discount codes, a real payment gateway (Paystack/Flutterwave —
-Phase 6, needs your own merchant account), and marketing automation (campaign
-planner, referral tracking). These are being built in the phases described in
-PROGRESS.md.
+Product reviews, discount codes, refund processing through the app (process refunds
+in Paystack's own dashboard for now, then mark the transaction `refunded` manually),
+and marketing automation (campaign planner, referral tracking). These are being built
+in the phases described in PROGRESS.md.
 
 ## Before going live
 
@@ -126,3 +161,6 @@ PROGRESS.md.
 2. Replace the portfolio placeholders with real project images once available.
 3. Connect Supabase and promote your own account to admin (see above) before relying
    on `/admin` for anything real — without it, `/admin` has no login protection at all.
+4. Switch Paystack from its test secret key to the live one (needs Paystack's business
+   verification first) before accepting real payments, and update the webhook URL to
+   your real production domain.
