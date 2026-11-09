@@ -8,7 +8,7 @@ export default function PortfolioPage() {
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
       <h1 className="text-4xl font-extrabold">Portfolio</h1>
       <p className="mt-3 max-w-2xl text-white/60">
-        A sample of recent work across all four divisions. Real project thumbnails will
+        A sample of recent work across all five divisions. Real project thumbnails will
         replace these placeholders as orders are delivered.
       </p>
 

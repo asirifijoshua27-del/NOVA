@@ -90,6 +90,24 @@ export default async function DivisionPage({
               </Link>
             </div>
           </>
+        ) : division.slug === "ai-studio" ? (
+          <>
+            <h2 className="text-xl font-bold">Ready to create?</h2>
+            <p className="mt-2 text-sm text-white/60">
+              This is self-serve — no brief needed. Buy credits, then generate instantly.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
+              <Link
+                href="/dashboard/studio"
+                className="inline-block rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-6 py-3 text-sm font-semibold text-white"
+              >
+                Open AI Studio
+              </Link>
+              <Link href="/credits" className="inline-block text-sm font-medium text-brand-blue-400 hover:underline">
+                Or buy credits first →
+              </Link>
+            </div>
+          </>
         ) : (
           <>
             <h2 className="text-xl font-bold">Ready to order {division.shortName.toLowerCase()}?</h2>

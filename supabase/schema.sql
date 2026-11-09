@@ -71,6 +71,8 @@ begin
     new.email,
     new.raw_user_meta_data ->> 'phone'
   );
+  insert into public.wallets (customer_id) values (new.id)
+    on conflict (customer_id) do nothing;
   return new;
 end;
 $$;
@@ -483,7 +485,427 @@ create policy "Customers can view their own transactions"
     or exists (select 1 from public.purchases p where p.id = purchase_id and p.customer_id = auth.uid())
   );
 
--- 9. Promote your own account to admin ------------------------------------
+-- 9. Credit wallets ---------------------------------------------------------
+-- One row per customer, auto-created by handle_new_user() above (section 1).
+-- Balance is in whole "credits" (an integer, not GHS) — customers spend
+-- credits on AI generations; credits are bought with real GHS via Paystack
+-- (see credit_packages/purchases below). Deliberately has NO insert/update
+-- policy for customer or admin roles: balance changes ONLY through the
+-- SECURITY DEFINER functions further down, so credit_transactions (the
+-- ledger) can never drift from the number actually stored here.
+
+create table if not exists public.wallets (
+  customer_id uuid primary key references public.profiles (id) on delete cascade,
+  balance integer not null default 0 check (balance >= 0),
+  total_purchased integer not null default 0,
+  total_spent integer not null default 0,
+  total_refunded integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.wallets enable row level security;
+
+drop policy if exists "Customers can view their own wallet" on public.wallets;
+create policy "Customers can view their own wallet"
+  on public.wallets for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+-- Backfill wallets for accounts created before this phase shipped. Safe to
+-- re-run: "on conflict do nothing" skips anyone who already has one.
+insert into public.wallets (customer_id)
+select id from public.profiles
+on conflict (customer_id) do nothing;
+
+-- 10. Credit packages --------------------------------------------------------
+-- What a customer actually buys at /credits — admin-editable GHS prices in
+-- exchange for a fixed number of credits (plus an optional bonus).
+
+create table if not exists public.credit_packages (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text,
+  price numeric(10, 2) not null check (price >= 0),
+  credits integer not null check (credits > 0),
+  bonus_credits integer not null default 0 check (bonus_credits >= 0),
+  is_active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.credit_packages enable row level security;
+
+drop trigger if exists credit_packages_set_updated_at on public.credit_packages;
+create trigger credit_packages_set_updated_at
+  before update on public.credit_packages
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Anyone can view active credit packages" on public.credit_packages;
+create policy "Anyone can view active credit packages"
+  on public.credit_packages for select
+  using (is_active or public.is_admin());
+
+drop policy if exists "Admins can manage credit packages" on public.credit_packages;
+create policy "Admins can manage credit packages"
+  on public.credit_packages for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- Seed the four starter packages — only if the table is completely empty, so
+-- re-running this file never overwrites prices an admin has since edited.
+insert into public.credit_packages (name, description, price, credits, bonus_credits, sort_order)
+select * from (values
+  ('Starter', 'A small top-up to try AI image and video generation.', 20.00, 100, 0, 1),
+  ('Creator', 'For regular use of image generation and short videos.', 50.00, 300, 0, 2),
+  ('Professional', 'For frequent creators producing videos every week.', 100.00, 700, 0, 3),
+  ('Business', 'Our best value for teams and agencies — bulk credits.', 200.00, 1600, 0, 4)
+) as seed (name, description, price, credits, bonus_credits, sort_order)
+where not exists (select 1 from public.credit_packages);
+
+-- Extends the existing `purchases` table (section 7) so one can optionally
+-- represent a credit top-up instead of a product order. NULL for every
+-- ordinary marketplace purchase — existing checkout code is untouched.
+alter table public.purchases add column if not exists credit_package_id uuid references public.credit_packages (id);
+
+-- 11. Generation pricing ------------------------------------------------------
+-- How many credits each AI service costs — admin-editable from /admin/credits.
+-- Looked up server-side only (start_generation_job below); the frontend
+-- displays these numbers but never gets to set them.
+
+create table if not exists public.generation_pricing (
+  service_key text primary key,
+  label text not null,
+  category text not null check (category in ('image', 'video')),
+  credit_cost integer not null check (credit_cost >= 0),
+  is_active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+-- Widened to add 'document' (the CV builder) after 'image'/'video' shipped —
+-- drop and re-add rather than edit the original check, so this file stays
+-- safe to re-run against a database created with the narrower constraint.
+alter table public.generation_pricing drop constraint if exists generation_pricing_category_check;
+alter table public.generation_pricing add constraint generation_pricing_category_check
+  check (category in ('image', 'video', 'document'));
+
+alter table public.generation_pricing enable row level security;
+
+drop trigger if exists generation_pricing_set_updated_at on public.generation_pricing;
+create trigger generation_pricing_set_updated_at
+  before update on public.generation_pricing
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Anyone can view active generation pricing" on public.generation_pricing;
+create policy "Anyone can view active generation pricing"
+  on public.generation_pricing for select
+  using (is_active or public.is_admin());
+
+drop policy if exists "Admins can manage generation pricing" on public.generation_pricing;
+create policy "Admins can manage generation pricing"
+  on public.generation_pricing for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
+insert into public.generation_pricing (service_key, label, category, credit_cost)
+select * from (values
+  ('image_standard', 'Standard image generation', 'image', 10),
+  ('image_hq', 'High-quality image generation', 'image', 20),
+  ('image_variation', 'Image variation', 'image', 5),
+  ('image_enhance', 'Image enhancement', 'image', 5),
+  ('video_short', 'Short AI video (up to ~5s)', 'video', 50),
+  ('video_medium', 'Medium AI video (up to ~10s)', 'video', 100),
+  ('video_long', 'Long AI video (up to ~20s)', 'video', 200),
+  ('image_to_video', 'Image to video', 'video', 60)
+) as seed (service_key, label, category, credit_cost)
+where not exists (select 1 from public.generation_pricing);
+
+-- Added after the initial seed above, so it's inserted even on a database
+-- that already has rows (the "where not exists" guard above only runs once,
+-- on a brand-new install) — the pattern to follow for any future new service.
+insert into public.generation_pricing (service_key, label, category, credit_cost)
+values ('image_custom', 'Custom design with your photo or logo', 'image', 15)
+on conflict (service_key) do nothing;
+
+insert into public.generation_pricing (service_key, label, category, credit_cost)
+values ('cv_builder', 'AI-assisted CV builder (real .docx download)', 'document', 20)
+on conflict (service_key) do nothing;
+
+-- 12. Generation jobs ---------------------------------------------------------
+-- One row per AI generation attempt — the "video/image history" customers
+-- see, and the thing credits are actually spent/refunded against. Like
+-- wallets, no insert/update policy for customers or admins: only the
+-- SECURITY DEFINER functions below create/update these, so a job's status
+-- and its wallet effect can never disagree.
+
+create table if not exists public.generation_jobs (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  service_key text not null references public.generation_pricing (service_key),
+  credit_cost integer not null,
+  status text not null default 'processing'
+    check (status in ('processing', 'completed', 'failed')),
+  input jsonb not null default '{}'::jsonb,
+  output jsonb,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.generation_jobs enable row level security;
+
+drop trigger if exists generation_jobs_set_updated_at on public.generation_jobs;
+create trigger generation_jobs_set_updated_at
+  before update on public.generation_jobs
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Customers can view their own generation jobs" on public.generation_jobs;
+create policy "Customers can view their own generation jobs"
+  on public.generation_jobs for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+-- 13. Credit transactions (ledger) -------------------------------------------
+-- An append-only audit trail of every credit movement — purchases, spends on
+-- a generation, and refunds when a generation fails. balance_after records
+-- what the wallet balance was immediately after this row, so the ledger is
+-- independently auditable against wallets.balance at any point in time.
+
+create table if not exists public.credit_transactions (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  type text not null check (type in ('purchase', 'spend', 'refund', 'bonus', 'adjustment')),
+  amount integer not null,
+  balance_after integer not null,
+  purchase_id uuid references public.purchases (id) on delete set null,
+  generation_job_id uuid references public.generation_jobs (id) on delete set null,
+  description text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.credit_transactions enable row level security;
+
+drop policy if exists "Customers can view their own credit transactions" on public.credit_transactions;
+create policy "Customers can view their own credit transactions"
+  on public.credit_transactions for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+-- 14. Credit-granting trigger -------------------------------------------------
+-- Fires when an existing Paystack payment (section 8's finalizeTransactionIfPaid,
+-- completely unmodified) flips a purchase to 'paid'. If that purchase was a
+-- credit top-up (credit_package_id set), grants the credits exactly once —
+-- "old.status = 'paid'" already being true is what makes this idempotent
+-- against the callback-page/webhook double-fire this app already handles.
+
+create or replace function public.grant_credits_for_purchase()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  pkg record;
+  v_balance integer;
+  v_total integer;
+begin
+  if new.credit_package_id is null then
+    return new;
+  end if;
+  if old.status = 'paid' or new.status <> 'paid' then
+    return new;
+  end if;
+
+  select credits, bonus_credits into pkg
+  from public.credit_packages where id = new.credit_package_id;
+
+  if pkg is null then
+    return new;
+  end if;
+
+  v_total := pkg.credits + pkg.bonus_credits;
+
+  update public.wallets w
+    set balance = w.balance + v_total,
+        total_purchased = w.total_purchased + v_total,
+        updated_at = now()
+    where w.customer_id = new.customer_id
+    returning w.balance into v_balance;
+
+  insert into public.credit_transactions (customer_id, type, amount, balance_after, purchase_id, description)
+  values (new.customer_id, 'purchase', v_total, v_balance, new.id, 'Credit package purchase');
+
+  return new;
+end;
+$$;
+
+drop trigger if exists purchases_grant_credits on public.purchases;
+create trigger purchases_grant_credits
+  after update on public.purchases
+  for each row execute function public.grant_credits_for_purchase();
+
+-- 15. Generation billing functions -------------------------------------------
+-- All three run as SECURITY DEFINER so they can update wallets/credit_transactions
+-- (which customers have no direct write access to), but each one reads
+-- auth.uid() itself rather than trusting a customer_id argument from the
+-- caller — so a customer can only ever spend or be refunded their OWN
+-- credits, never anyone else's.
+
+-- Looks up the CURRENT admin-configured price server-side (never trusts a
+-- cost from the frontend), atomically checks-and-deducts the balance (the
+-- "where balance >= v_cost" makes this race-safe under concurrent requests —
+-- it can never take a wallet negative), then records the job + ledger row.
+create or replace function public.start_generation_job(p_service_key text, p_input jsonb)
+returns table (job_id uuid, credit_cost integer, balance integer)
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_customer uuid := auth.uid();
+  v_cost integer;
+  v_job_id uuid;
+  v_balance integer;
+begin
+  if v_customer is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select gp.credit_cost into v_cost
+  from public.generation_pricing gp
+  where gp.service_key = p_service_key and gp.is_active;
+
+  if v_cost is null then
+    raise exception 'Unknown or inactive service: %', p_service_key;
+  end if;
+
+  if v_cost > 0 then
+    -- Table-qualified ("w.balance", not bare "balance") deliberately: this
+    -- function's own RETURNS TABLE(..., balance integer) clause makes
+    -- "balance" an implicit PL/pgSQL variable for the whole function body,
+    -- which otherwise collides with the wallets.balance column here and
+    -- raises "column reference balance is ambiguous" — every unqualified
+    -- reference below must stay qualified, or this regresses.
+    update public.wallets w
+      set balance = w.balance - v_cost, total_spent = w.total_spent + v_cost, updated_at = now()
+      where w.customer_id = v_customer and w.balance >= v_cost
+      returning w.balance into v_balance;
+
+    if v_balance is null then
+      raise exception 'Insufficient credits';
+    end if;
+  else
+    select w.balance into v_balance from public.wallets w where w.customer_id = v_customer;
+  end if;
+
+  insert into public.generation_jobs (customer_id, service_key, credit_cost, status, input)
+  values (v_customer, p_service_key, v_cost, 'processing', p_input)
+  returning id into v_job_id;
+
+  if v_cost > 0 then
+    insert into public.credit_transactions (customer_id, type, amount, balance_after, generation_job_id, description)
+    values (v_customer, 'spend', -v_cost, v_balance, v_job_id, 'Spent on ' || p_service_key);
+  end if;
+
+  return query select v_job_id, v_cost, v_balance;
+end;
+$$;
+
+grant execute on function public.start_generation_job(text, jsonb) to authenticated;
+
+-- Marks a job completed once the AI provider has actually returned a result.
+-- The credits were already deducted at start_generation_job time, so there
+-- is nothing left to charge — this just records the output.
+create or replace function public.complete_generation_job(p_job_id uuid, p_output jsonb)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.generation_jobs
+    set status = 'completed', output = p_output, updated_at = now()
+    where id = p_job_id and customer_id = auth.uid() and status = 'processing';
+
+  if not found then
+    raise exception 'Job not found or not in a completable state';
+  end if;
+end;
+$$;
+
+grant execute on function public.complete_generation_job(uuid, jsonb) to authenticated;
+
+-- Marks a job failed and refunds its credits. "for update" row-locks the job
+-- so two near-simultaneous failure reports (e.g. a retried request) can
+-- never refund the same job twice — the second call finds status is no
+-- longer 'processing' and raises instead.
+create or replace function public.fail_generation_job(p_job_id uuid, p_error text)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_job record;
+  v_balance integer;
+begin
+  select * into v_job from public.generation_jobs
+    where id = p_job_id and customer_id = auth.uid() and status = 'processing'
+    for update;
+
+  if v_job is null then
+    raise exception 'Job not found or not in a failable state';
+  end if;
+
+  update public.generation_jobs
+    set status = 'failed', error = p_error, updated_at = now()
+    where id = p_job_id;
+
+  if v_job.credit_cost > 0 then
+    update public.wallets w
+      set balance = w.balance + v_job.credit_cost,
+          total_spent = w.total_spent - v_job.credit_cost,
+          total_refunded = w.total_refunded + v_job.credit_cost,
+          updated_at = now()
+      where w.customer_id = auth.uid()
+      returning w.balance into v_balance;
+
+    insert into public.credit_transactions (customer_id, type, amount, balance_after, generation_job_id, description)
+    values (auth.uid(), 'refund', v_job.credit_cost, v_balance, p_job_id, coalesce(p_error, 'Generation failed'));
+  end if;
+end;
+$$;
+
+grant execute on function public.fail_generation_job(uuid, text) to authenticated;
+
+-- 16. Storage for generated media --------------------------------------------
+-- Private bucket for AI-generated images, CV documents, and (once video is
+-- enabled) videos. Written only by server code using the service-role key (same
+-- pattern as the `transactions` table) — never directly by a customer — so
+-- there is deliberately no insert policy here, only read access scoped to
+-- the job that produced the file.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'generated-media', 'generated-media', false, 52428800,
+  array[
+    'image/png', 'image/jpeg', 'image/webp', 'video/mp4',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ]
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Files are stored at "<generation_job_id>/<filename>".
+drop policy if exists "Customers can read their own generated media" on storage.objects;
+create policy "Customers can read their own generated media"
+  on storage.objects for select
+  using (
+    bucket_id = 'generated-media'
+    and (
+      public.is_admin()
+      or exists (
+        select 1 from public.generation_jobs gj
+        where gj.id::text = (storage.foldername(name))[1] and gj.customer_id = auth.uid()
+      )
+    )
+  );
+
+-- 17. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

@@ -106,6 +106,9 @@ export default async function AdminPage() {
           <Link href="/admin/purchases" className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold hover:bg-white/10">
             Manage purchases
           </Link>
+          <Link href="/admin/credits" className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold hover:bg-white/10">
+            Credits &amp; pricing
+          </Link>
           <form action={signOut}>
             <button type="submit" className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold hover:bg-white/10">
               Log out

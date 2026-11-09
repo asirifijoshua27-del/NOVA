@@ -33,6 +33,7 @@ export type Purchase = {
   status: PurchaseStatus;
   total: number;
   payment_reference: string | null;
+  credit_package_id: string | null;
   created_at: string;
   updated_at: string;
 };

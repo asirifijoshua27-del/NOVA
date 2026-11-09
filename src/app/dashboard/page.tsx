@@ -10,6 +10,7 @@ import { divisions } from "@/lib/content";
 import type { Order } from "@/lib/orders";
 import type { Purchase } from "@/lib/products";
 import PurchaseStatusBadge from "@/components/PurchaseStatusBadge";
+import type { Wallet } from "@/lib/credits";
 
 export const metadata: Metadata = { title: "Customer Dashboard" };
 export const instant = false;
@@ -23,7 +24,7 @@ export default async function DashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: orders }, { data: purchases }] = await Promise.all([
+  const [{ data: orders }, { data: purchases }, { data: wallet }] = await Promise.all([
     supabase
       .from("orders")
       .select("*")
@@ -37,6 +38,7 @@ export default async function DashboardPage() {
       .order("created_at", { ascending: false })
       .limit(3)
       .returns<Purchase[]>(),
+    supabase.from("wallets").select("*").eq("customer_id", user.id).maybeSingle<Wallet>(),
   ]);
 
   return (
@@ -47,6 +49,9 @@ export default async function DashboardPage() {
           <p className="mt-1 text-sm text-white/60">{user.email}</p>
         </div>
         <div className="flex items-center gap-3">
+          <Link href="/dashboard/wallet" className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold hover:bg-white/10">
+            {wallet?.balance ?? 0} credits
+          </Link>
           {user.role === "admin" && (
             <Link href="/admin" className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold hover:bg-white/10">
               Admin panel
@@ -58,6 +63,21 @@ export default async function DashboardPage() {
             </button>
           </form>
         </div>
+      </div>
+
+      <div className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">AI Image &amp; Video Studio</h2>
+          <Link href="/dashboard/studio" className="rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 py-2 text-sm font-semibold text-white">
+            Open Studio →
+          </Link>
+        </div>
+        <p className="mt-2 text-sm text-white/60">
+          Remove backgrounds for free, and spend credits on AI image/video generation — buy more
+          anytime from your <Link href="/dashboard/wallet" className="text-brand-blue-400 hover:underline">wallet</Link>.
+          Also try the <Link href="/dashboard/cv" className="text-brand-blue-400 hover:underline">AI CV Builder</Link> —
+          a real, downloadable .docx, not just a generated image.
+        </p>
       </div>
 
       <div className="mt-10">

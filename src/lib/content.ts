@@ -141,6 +141,31 @@ export const divisions: Division[] = [
       "Secure download link is unlocked on your account",
     ],
   },
+  {
+    slug: "ai-studio",
+    name: "AI Image & Video Studio",
+    shortName: "AI Studio",
+    tagline: "Generate AI images and video yourself, instantly.",
+    icon: "✨",
+    description:
+      "A self-serve studio: generate images from a text prompt, create variations, enhance photos, remove backgrounds for free, and turn prompts or images into AI video — pay only with credits you buy once, use anytime.",
+    offerings: [
+      "Text-to-image generation",
+      "Image-to-image generation & variations",
+      "AI image enhancement",
+      "Free background removal (runs in your browser)",
+      "Text-to-video generation",
+      "Image-to-video generation",
+      "Generation history & downloads",
+      "Pay-as-you-go credits, no subscription",
+    ],
+    workflow: [
+      "Buy a credit package (Mobile Money or card via Paystack)",
+      "Open the AI Studio and describe or upload what you want",
+      "Review the credit cost and your balance before confirming",
+      "Download your result instantly, or find it later in your history",
+    ],
+  },
 ];
 
 export type PricingItem = {

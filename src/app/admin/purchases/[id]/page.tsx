@@ -33,11 +33,23 @@ export default async function AdminPurchasePage({
 
   if (!purchase) return notFound();
 
-  const { data: items } = await supabase
-    .from("purchase_items")
-    .select("*, product:products(name)")
-    .eq("purchase_id", id)
-    .returns<(PurchaseItem & { product: Pick<Product, "name"> })[]>();
+  const { data: items } = purchase.credit_package_id
+    ? { data: null }
+    : await supabase
+        .from("purchase_items")
+        .select("*, product:products(name)")
+        .eq("purchase_id", id)
+        .returns<(PurchaseItem & { product: Pick<Product, "name"> })[]>();
+
+  const creditPackage = purchase.credit_package_id
+    ? (
+        await supabase
+          .from("credit_packages")
+          .select("name, credits, bonus_credits")
+          .eq("id", purchase.credit_package_id)
+          .maybeSingle()
+      ).data
+    : null;
 
   const { data: transactions } = await supabase
     .from("transactions")
@@ -67,14 +79,21 @@ export default async function AdminPurchasePage({
       )}
 
       <div className="mt-6 card-surface rounded-2xl p-5">
-        <h2 className="text-sm font-semibold text-white/70">Items</h2>
+        <h2 className="text-sm font-semibold text-white/70">{creditPackage ? "Credit top-up" : "Items"}</h2>
         <div className="mt-3 space-y-2">
-          {items?.map((item) => (
-            <div key={item.id} className="flex justify-between text-sm">
-              <span>{item.product.name} × {item.quantity}</span>
-              <span>GH₵{(item.unit_price * item.quantity).toFixed(2)}</span>
+          {creditPackage ? (
+            <div className="flex justify-between text-sm">
+              <span>{creditPackage.name} — {creditPackage.credits + creditPackage.bonus_credits} credits</span>
+              <span>GH₵{purchase.total}</span>
             </div>
-          ))}
+          ) : (
+            items?.map((item) => (
+              <div key={item.id} className="flex justify-between text-sm">
+                <span>{item.product.name} × {item.quantity}</span>
+                <span>GH₵{(item.unit_price * item.quantity).toFixed(2)}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

@@ -26,7 +26,7 @@ function getClient(): GoogleGenAI {
 // currently available for this key, or check aistudio.google.com/docs.
 const MODEL = "gemini-3.1-flash-lite";
 
-export type AiTask = "expand-brief" | "product-description";
+export type AiTask = "expand-brief" | "product-description" | "cv-summary" | "cv-bullets";
 
 // System prompts are chosen server-side by task name, never accepted from
 // the client — a caller can only pick which built-in prompt runs, not
@@ -47,6 +47,22 @@ const SYSTEM_PROMPTS: Record<AiTask, string> = {
     "that explains what it is, who it's for, and why it's useful. Do not " +
     "invent specific features, page counts, or file formats that weren't " +
     "mentioned. Output only the description text — no headings, no preamble.",
+  "cv-summary":
+    "You write professional CV summaries. Given a target job role and the " +
+    "person's own rough notes about their background, write a 2-3 sentence " +
+    "professional summary in a confident, factual tone. ONLY rephrase and " +
+    "polish what the input already says — do not invent job titles, " +
+    "employers, years of experience, qualifications or achievements that " +
+    "aren't stated or clearly implied. Output only the summary text — no " +
+    "headings, no preamble, no quotation marks.",
+  "cv-bullets":
+    "You write CV experience bullet points. Given a job title, company and " +
+    "the person's own rough notes about what they did in that role, rewrite " +
+    "them as 3-5 short, professional bullet points, each starting with a " +
+    "strong action verb. ONLY rephrase what the input already says — do not " +
+    "invent responsibilities, metrics or achievements that aren't stated or " +
+    "clearly implied. Output ONLY the bullet points, one per line, with no " +
+    "bullet symbol, numbering, heading or preamble.",
 };
 
 export async function generateAssistText(task: AiTask, userInput: string): Promise<string> {

@@ -27,7 +27,7 @@ export default async function CheckoutCallbackPage({
     return (
       <Result
         title="Payment confirmed!"
-        message="Your download is ready."
+        message="Your purchase is ready."
         href={`/dashboard/purchases/${purchaseId}`}
         linkLabel="View your order →"
       />

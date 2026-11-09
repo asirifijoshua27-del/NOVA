@@ -52,7 +52,7 @@ export default function Home() {
       {/* SERVICE CARDS */}
       <section className="px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-6xl">
-          <h2 className="text-center text-3xl font-bold">Four services. One studio.</h2>
+          <h2 className="text-center text-3xl font-bold">Five services. One studio.</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-white/60">
             Everything you need to look and sound professional online.
           </p>

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { generateAssistText, isAiConfigured, type AiTask } from "@/lib/ai";
 
-const VALID_TASKS: AiTask[] = ["expand-brief", "product-description"];
+const VALID_TASKS: AiTask[] = ["expand-brief", "product-description", "cv-summary", "cv-bullets"];
 const MAX_INPUT_LENGTH = 1000;
 
 export async function POST(request: Request) {

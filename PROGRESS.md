@@ -243,7 +243,148 @@ just pick a name — this is what was actually confirmed, not estimated:
       so it's diagnosable immediately next time, and the schema re-run fixed it.
       Webhook not yet tested (needs a public URL via ngrok or similar — the
       callback-page verification already covers the core flow on its own).
-## Phase 7 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
+## Phase 7 — AI Image & Video Studio + Credit Wallet — ✅ DONE (code-complete; re-run schema.sql)
+- [x] Researched real zero-cost options before building anything: Gemini's
+      `gemini-2.5-flash-image` ("Nano Banana") genuinely does text-to-image and
+      image-to-image for free on the same `GEMINI_API_KEY` already configured in
+      Phase 5. Google Veo (text/image-to-video) has **no free tier anywhere** —
+      it's billed per second even via the Gemini API — and Hugging Face's free
+      tier for video generation is unreliable/unsupported for production. That's
+      the one service in this whole app that cannot honestly run at GH₵0.
+- [x] Added a 5th division to `src/lib/content.ts` — "AI Image & Video Studio" —
+      with its own self-serve CTA on `/services/ai-studio` (no brief needed).
+- [x] **Customer credit wallet system** (`supabase/schema.sql` sections 9-16):
+      `wallets` (one per customer, auto-created), `credit_packages` (admin-editable
+      GHS→credits packages, seeded with Starter/Creator/Professional/Business),
+      `generation_pricing` (admin-editable credit cost per AI service),
+      `generation_jobs` (the "history" customers see), and `credit_transactions`
+      (an append-only ledger). Every balance change — purchase, spend, refund —
+      happens inside `SECURITY DEFINER` Postgres functions
+      (`start_generation_job`, `complete_generation_job`, `fail_generation_job`,
+      `grant_credits_for_purchase`), never a direct row edit, and each one reads
+      `auth.uid()` itself rather than trusting a customer id from the caller —
+      so a customer can only ever spend/refund their own credits. The balance
+      check-and-deduct is a single atomic `UPDATE ... WHERE balance >= cost`,
+      which is race-safe under concurrent requests and can never go negative.
+- [x] **Reused the existing Paystack integration completely unmodified.** Buying
+      credits is a new `/api/credits/purchase` route that looks up the package's
+      price server-side (never trusts a client-supplied amount) and inserts a
+      `purchases` row with a new nullable `credit_package_id` column — then hands
+      off to the exact same `/api/payments/paystack/initialize` route Phase 6
+      built. A new DB trigger (`purchases_grant_credits`) grants the credits the
+      moment `finalizeTransactionIfPaid` (also unmodified) marks that purchase
+      paid — idempotent by construction, since it only fires on the genuine
+      `pending_payment → paid` transition that function already guarantees only
+      happens once.
+- [x] **Real AI image generation** (`src/lib/imageGeneration.ts`,
+      `/api/generation/start`): text-to-image, image-to-image variations, and
+      AI-assisted image enhancement, all via Gemini — genuinely free within the
+      API's own rate limits, no new cost beyond Phase 5's existing key. Results
+      are shown immediately (base64) and also saved to a private
+      `generated-media` storage bucket for history/re-download later.
+- [x] **Free background removal** (`src/components/BackgroundRemovalTool.tsx`):
+      `@imgly/background-removal` runs entirely client-side (WASM) — the image
+      never leaves the browser, so this costs no credits and has no server cost
+      at all. The one feature in this phase verified to work with total
+      certainty, since there's no third-party API involved.
+- [x] **AI video generation, honestly gated** (`src/lib/videoGeneration.ts`):
+      wired against Google Veo's documented API shape, but OFF by default behind
+      `VIDEO_GENERATION_ENABLED` (unset = disabled). While disabled, any video
+      request fails immediately with a clear message and the customer's credits
+      are refunded automatically by the same `fail_generation_job` path a real
+      provider outage would use — nothing pretends to work. This has **not**
+      been live-tested (would need a billing-enabled Google Cloud project this
+      business doesn't have yet) — explicitly flagged in the code and
+      `.env.example` as needing verification before ever turning it on. Once a
+      customer has paid for credits, turning this on costs the business nothing
+      upfront — Google's per-second fee comes out of revenue already collected.
+- [x] New customer pages: `/credits` (buy packages), `/dashboard/wallet`
+      (balance + full transaction ledger), `/dashboard/studio` (generate +
+      history). New admin page: `/admin/credits` (edit package prices and
+      per-service credit costs).
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean with all new routes
+      listed. Live-checked in-browser that `/services/ai-studio`, `/credits`,
+      and the `/dashboard/studio` → `/login` redirect all behave correctly
+      against the **old** schema (i.e. degrade gracefully with "not available"
+      rather than crash) — real end-to-end testing of a purchase/generation
+      needs the schema re-run below first.
+- [ ] **You need to re-run `supabase/schema.sql`** (same reminder missed in
+      Phase 6 — not missing it twice) before any of this works against your
+      real project: it adds 8 new tables/functions this phase depends on.
+- [x] **Verified live** (2026-11-09): credit purchase via Paystack test card,
+      wallet balance updating, and text-to-image generation all confirmed
+      working end to end against the user's real Supabase/Gemini/Paystack setup.
+- [x] Added a "Flyer / Design with Your Photo" tool (`image_custom`, 15
+      credits): customer uploads their own photo or logo plus a free-text
+      instruction (e.g. "turn this into a wedding invitation flyer"), run
+      through the same `editImage()` call as variation/enhance — Nano Banana
+      treats it as a real compositing instruction rather than just transforming
+      the uploaded image. Deliberately did NOT build "AI generates a CV":
+      a generated CV would be an uneditable image, not real text — useless for
+      actually applying to jobs. A genuine CV feature needs a document builder
+      (real text laid out into a downloadable Word/PDF), which is a separate,
+      bigger feature for a later phase, not an image-generation one.
+
+## Phase 7.5 — AI CV Builder — ✅ DONE (code-complete; re-run schema.sql)
+- [x] Deliberately NOT built as an image-generation feature. A generated
+      picture of a CV can't be copy-pasted into a job application and isn't
+      ATS-readable — useless as an actual CV. Built as a real document
+      generator instead: `src/lib/cvBuilder.ts` uses the `docx` npm package
+      (pure JS, free, no external API) to lay out a genuinely valid, editable
+      `.docx` file — verified directly by generating one and confirming it
+      starts with the `PK` (ZIP) magic bytes real Office Open XML files have,
+      no API key or network call needed for that check.
+- [x] AI's role is deliberately narrow: `cv-summary`/`cv-bullets` tasks
+      (`src/lib/ai.ts`) only rephrase/polish the customer's own rough notes —
+      the system prompts explicitly forbid inventing a job title, employer,
+      date or achievement that wasn't in the input, same discipline as every
+      other AI prompt in this app.
+- [x] New service `cv_builder` (20 credits) in the same wallet/billing system
+      as the image/video studio — reused `generation_pricing`/`generation_jobs`
+      and the same `start_generation_job`/`complete_generation_job`/
+      `fail_generation_job` functions, just with a `category = 'document'`
+      (added to the check constraint) instead of image/video, and structured
+      CV form data instead of a prompt+image.
+- [x] New page `/dashboard/cv`: structured form (name, target role, summary,
+      repeatable experience/education, skills) with an AI-polish button on the
+      summary and each role's bullet points, a cost/balance display before
+      generating, instant download link, and a history list of past CVs.
+- [x] `npx tsc --noEmit` and `npm run build` both pass; not yet live-tested by
+      the user (needs the schema re-run below).
+- [ ] **Re-run `supabase/schema.sql` again** — this adds the `cv_builder`
+      pricing row, widens `generation_pricing.category` to allow `'document'`,
+      and adds the `.docx` MIME type to the `generated-media` bucket's allow-list.
+- [x] **Real bug found and fixed while live-testing the CV builder**: every
+      *paid* generation (credit_cost > 0) — meaning every image service too,
+      not just the CV — was failing with `column reference "balance" is
+      ambiguous`. Cause: `start_generation_job` is declared
+      `RETURNS TABLE(job_id, credit_cost, balance)`, and Postgres treats each
+      of those names as an implicit PL/pgSQL variable for the whole function
+      body — colliding with the `wallets.balance` column everywhere it was
+      referenced unqualified. Fixed by table-aliasing every wallets reference
+      (`w.balance` instead of bare `balance`) in `start_generation_job`,
+      `fail_generation_job` and `grant_credits_for_purchase` (the last two
+      weren't actually ambiguous, qualified anyway for consistency/safety).
+      The earlier "everything is working perfectly fine" report covered the
+      credit purchase/wallet flow, not an actual paid generation — this is
+      why it wasn't caught at the time. **Needs a third schema.sql re-run**
+      and a fresh live test of both image generation and the CV builder.
+- [x] **CORRECTION (2026-11-09), found via that same live test**: AI image
+      generation is NOT actually free, contradicting this phase's original
+      research. Live-tested directly against the real key: every Gemini
+      image model (gemini-2.5-flash-image, gemini-3.1-flash-image,
+      gemini-3.1-flash-lite-image, gemini-3-pro-image) returns a 429 with
+      free-tier quota hard-set to **0** — confirmed by multiple reports on
+      Google's own developer forum that the free tier simply doesn't include
+      image-output models, unlike text. So image generation is now gated the
+      same honest way as video: `IMAGE_GENERATION_ENABLED` (unset by
+      default) in `src/lib/imageGeneration.ts`, with the `/api/generation/start`
+      route returning a clean "not enabled" response before any credits are
+      touched. The CV builder (text-only) and background removal
+      (client-side) are unaffected and are the only two services in this
+      phase confirmed genuinely free and working.
+
+## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers

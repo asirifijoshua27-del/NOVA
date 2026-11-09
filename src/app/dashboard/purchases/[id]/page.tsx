@@ -35,11 +35,23 @@ export default async function PurchasePage({
     .limit(1)
     .maybeSingle();
 
-  const { data: itemRows } = await supabase
-    .from("purchase_items")
-    .select("*, product:products(*)")
-    .eq("purchase_id", id)
-    .returns<(PurchaseItem & { product: Product })[]>();
+  const creditPackage = purchase.credit_package_id
+    ? (
+        await supabase
+          .from("credit_packages")
+          .select("name, credits, bonus_credits")
+          .eq("id", purchase.credit_package_id)
+          .maybeSingle()
+      ).data
+    : null;
+
+  const { data: itemRows } = purchase.credit_package_id
+    ? { data: [] }
+    : await supabase
+        .from("purchase_items")
+        .select("*, product:products(*)")
+        .eq("purchase_id", id)
+        .returns<(PurchaseItem & { product: Product })[]>();
 
   const items = await Promise.all(
     (itemRows ?? []).map(async (item) => {
@@ -72,6 +84,24 @@ export default async function PurchasePage({
       {purchase.status === "cancelled" && (
         <div className="mt-6 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">
           This order was cancelled. Contact us on WhatsApp if you think this is a mistake.
+        </div>
+      )}
+
+      {creditPackage && (
+        <div className="card-surface mt-6 rounded-xl p-5">
+          <p className="font-semibold">
+            {creditPackage.credits + creditPackage.bonus_credits} credits — {creditPackage.name} package
+          </p>
+          {purchase.status === "paid" ? (
+            <>
+              <p className="mt-1 text-sm text-emerald-300">Added to your wallet.</p>
+              <Link href="/dashboard/wallet" className="mt-3 inline-block text-sm font-medium text-brand-blue-400 hover:underline">
+                View your wallet →
+              </Link>
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-white/50">Credits are added automatically once payment is confirmed.</p>
+          )}
         </div>
       )}
 

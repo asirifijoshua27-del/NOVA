@@ -19,9 +19,14 @@ export default async function AdminPurchasesPage() {
   const supabase = await createClient();
   const { data: purchases } = await supabase
     .from("purchases")
-    .select("*, customer:profiles(full_name, email)")
+    .select("*, customer:profiles(full_name, email), credit_package:credit_packages(name)")
     .order("created_at", { ascending: false })
-    .returns<(Purchase & { customer: { full_name: string | null; email: string } | null })[]>();
+    .returns<
+      (Purchase & {
+        customer: { full_name: string | null; email: string } | null;
+        credit_package: { name: string } | null;
+      })[]
+    >();
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
@@ -39,7 +44,9 @@ export default async function AdminPurchasesPage() {
             className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 hover:border-brand-purple-400/40"
           >
             <div>
-              <p className="font-semibold">GH₵{p.total}</p>
+              <p className="font-semibold">
+                GH₵{p.total} {p.credit_package && <span className="text-brand-purple-300">· {p.credit_package.name} credits</span>}
+              </p>
               <p className="text-xs text-white/50">
                 {p.customer?.full_name ?? p.customer?.email} · {new Date(p.created_at).toLocaleDateString()}
                 {p.payment_reference && ` · ref: ${p.payment_reference}`}

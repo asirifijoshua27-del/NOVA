@@ -1,8 +1,9 @@
 # Nova Digital Studio — AI Digital Solutions & Creative Studio
 
-A zero-cost-to-start platform for an AI-powered digital agency in Ghana, offering four
-services: AI video production, AI chatbot development, graphic design, and digital
-products. See [PROGRESS.md](./PROGRESS.md) for exactly what is built vs. still planned.
+A zero-cost-to-start platform for an AI-powered digital agency in Ghana, offering five
+services: AI video production, AI chatbot development, graphic design, digital
+products, and a self-serve AI Image & Video Studio. See [PROGRESS.md](./PROGRESS.md)
+for exactly what is built vs. still planned.
 
 ## Tech stack (all free-tier)
 
@@ -95,6 +96,36 @@ AirtelTigo), card, and Apple Pay.
 Until this is configured, `/checkout` just shows the Phase 4 manual Mobile Money flow
 — nothing breaks, it simply doesn't offer instant online payment yet.
 
+## AI Image & Video Studio + credit wallet (Phase 7)
+
+A 5th division: customers buy credits (via the same Paystack checkout above),
+then spend them on AI image/video generation, a free CV builder, and free
+background removal.
+
+1. Re-run `supabase/schema.sql` (it adds the wallet/credits tables — safe and
+   idempotent, like every time before).
+2. **AI image generation is off by default — and this one surprised us.**
+   Verified live against a real key: unlike text (which has a genuinely free
+   tier), Gemini's free tier has image-generation quota hard-set to **0** on
+   every image model, confirmed by multiple reports on Google's own developer
+   forum that this isn't a one-off bug — the free tier just doesn't include
+   image output. So, same as video below, leave `IMAGE_GENERATION_ENABLED`
+   unset until you've enabled Google Cloud Billing on the project *and*
+   confirmed a real test call actually succeeds (several developers report
+   the same limit:0 error persisting even with billing on, sometimes needing
+   a freshly-generated API key afterwards).
+3. Video generation stays **off by default** too — real AI video has no free
+   tier anywhere (Google Veo bills per second, even via a Gemini API key).
+   Leave `VIDEO_GENERATION_ENABLED` unset until you're ready for the business
+   to carry that cost (funded by credits customers already paid for) — and
+   test `src/lib/videoGeneration.ts` directly first, since it hasn't been
+   live-tested here.
+4. **What works today without any of the above**: buying credits, the free
+   background-removal tool, and the AI CV builder (`/dashboard/cv` — a real
+   downloadable `.docx`, not an image, so it isn't affected by any of this).
+5. Edit package prices and per-service credit costs anytime from
+   `/admin/credits` — no code changes needed.
+
 ## What actually works right now
 
 **Without any setup:**
@@ -146,6 +177,18 @@ Until this is configured, `/checkout` just shows the Phase 4 manual Mobile Money
   the brief's own rule that AI-dependent features must keep working when AI is
   unavailable. The same fallback also kicks in automatically if a live AI call fails or
   gets rate-limited, not just when the key is missing entirely.
+
+- **AI Image & Video Studio** (`/dashboard/studio`) + **credit wallet**
+  (`/dashboard/wallet`, buy at `/credits`): text-to-image, image-to-image
+  variations and AI enhancement exist in code, spending credits from a wallet
+  customers top up via the same Paystack checkout — but both image and video
+  generation are **off by default** (see the section above for why; it's not
+  what we originally assumed). Background removal is free and runs entirely
+  in the browser, no credits and no AI provider needed at all.
+- **AI CV Builder** (`/dashboard/cv`): a real, editable `.docx` download, not
+  a generated image. Customers fill in their own details and rough notes; AI
+  only polishes the wording (it never invents a job, employer or
+  qualification). Uses the same credit wallet as the studio above.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
