@@ -38,7 +38,7 @@ export default function Navbar() {
           <span className="gradient-text">{siteConfig.name}</span>
         </Link>
 
-        <div className="hidden items-center gap-6 md:flex">
+        <div className="hidden items-center gap-6 lg:flex">
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -50,7 +50,7 @@ export default function Navbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <Link
             href="/cart"
             aria-label="Cart"
@@ -81,14 +81,14 @@ export default function Navbar() {
           type="button"
           aria-label="Toggle menu"
           onClick={() => setOpen((v) => !v)}
-          className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 text-white md:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 text-white lg:hidden"
         >
           <span className="text-xl">{open ? "✕" : "☰"}</span>
         </button>
       </nav>
 
       {open && (
-        <div className="border-t border-white/10 bg-brand-navy-950 px-4 py-4 md:hidden">
+        <div className="border-t border-white/10 bg-brand-navy-950 px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-4">
             {navLinks.map((link) => (
               <Link

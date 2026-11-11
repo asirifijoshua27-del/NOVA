@@ -67,6 +67,19 @@ export default async function DashboardPage() {
 
       <div className="mt-10">
         <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Learning Studio</h2>
+          <Link href="/learning/dashboard" className="rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 py-2 text-sm font-semibold text-white">
+            Open Learning Studio →
+          </Link>
+        </div>
+        <p className="mt-2 text-sm text-white/60">
+          Organise your courses, keep study notes, and track your tasks — a personal academic
+          workspace, separate from your orders and purchases below.
+        </p>
+      </div>
+
+      <div className="mt-10">
+        <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">AI Image &amp; Video Studio</h2>
           <Link href="/dashboard/studio" className="rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 py-2 text-sm font-semibold text-white">
             Open Studio →

@@ -1,0 +1,233 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getAuthUser } from "@/lib/supabase/getAuthUser";
+import { createClient } from "@/lib/supabase/server";
+import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
+import QuickActions from "@/components/QuickActions";
+import { TASK_PRIORITY_COLORS, type Course, type PersonalTask, type StudentNote } from "@/lib/learning";
+
+export const metadata: Metadata = { title: "Overview" };
+export const instant = false;
+
+type ActivityItem = {
+  type: "course" | "note" | "task_done";
+  label: string;
+  at: string;
+  href: string;
+};
+
+export default async function LearningDashboardPage() {
+  if (!isSupabaseConfigured()) return <SupabaseSetupNotice />;
+
+  const user = await getAuthUser();
+  if (!user) return <SupabaseSetupNotice />;
+
+  const supabase = await createClient();
+  const [{ data: courses }, { data: notes }, { data: tasks }] = await Promise.all([
+    supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
+    supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
+    supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
+  ]);
+
+  const allCourses = courses ?? [];
+  const allNotes = notes ?? [];
+  const allTasks = tasks ?? [];
+
+  const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
+
+  const progressByCourse: Record<string, { done: number; total: number }> = {};
+  for (const t of allTasks) {
+    if (!t.course_id) continue;
+    const entry = progressByCourse[t.course_id] ?? { done: 0, total: 0 };
+    entry.total += 1;
+    if (t.status === "done") entry.done += 1;
+    progressByCourse[t.course_id] = entry;
+  }
+
+  const openTasks = allTasks.filter((t) => t.status === "open");
+  const doneTasks = allTasks.filter((t) => t.status === "done");
+  const completionRate = allTasks.length > 0 ? Math.round((doneTasks.length / allTasks.length) * 100) : null;
+
+  const upcoming = openTasks
+    .filter((t) => t.due_date)
+    .sort((a, b) => (a.due_date! < b.due_date! ? -1 : 1))
+    .slice(0, 5);
+
+  const assignments = openTasks
+    .filter((t) => t.course_id)
+    .sort((a, b) => {
+      if (!a.due_date) return 1;
+      if (!b.due_date) return -1;
+      return a.due_date < b.due_date ? -1 : 1;
+    })
+    .slice(0, 5);
+
+  const activity: ActivityItem[] = [
+    ...allCourses.map((c): ActivityItem => ({ type: "course", label: `Added course "${c.name}"`, at: c.created_at, href: `/learning/courses/${c.id}` })),
+    ...allNotes.map((n): ActivityItem => ({ type: "note", label: `Updated note "${n.title}"`, at: n.updated_at, href: `/learning/notes/${n.id}` })),
+    ...doneTasks.map((t): ActivityItem => ({ type: "task_done", label: `Completed "${t.title}"`, at: t.updated_at, href: "/learning/tasks" })),
+  ]
+    .sort((a, b) => (a.at > b.at ? -1 : 1))
+    .slice(0, 5);
+
+  return (
+    <div>
+      {/* Quick actions */}
+      <section>
+        <h2 className="text-lg font-bold">Quick actions</h2>
+        <div className="mt-3">
+          <QuickActions />
+        </div>
+      </section>
+
+      {/* My Learning: stats */}
+      <section className="mt-10">
+        <h2 className="text-lg font-bold">My Learning</h2>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Courses" value={allCourses.length} />
+          <StatCard label="Notes" value={allNotes.length >= 5 ? "5+" : allNotes.length} />
+          <StatCard label="Open tasks" value={openTasks.length} />
+          <StatCard label="Completion rate" value={completionRate === null ? "—" : `${completionRate}%`} />
+        </div>
+      </section>
+
+      {/* My Courses */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">My Courses</h2>
+          <Link href="/learning/courses" className="text-sm text-brand-blue-400 hover:underline">Manage courses →</Link>
+        </div>
+        {allCourses.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">No courses yet — add your first one to start tracking progress.</p>
+        ) : (
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {allCourses.slice(0, 6).map((c) => {
+              const progress = progressByCourse[c.id];
+              const pct = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null;
+              return (
+                <Link key={c.id} href={`/learning/courses/${c.id}`} className="card-surface block rounded-2xl p-4 hover:border-brand-purple-400/40">
+                  <p className="font-semibold">{c.name} {c.code && <span className="text-white/40">({c.code})</span>}</p>
+                  {pct === null ? (
+                    <p className="mt-2 text-xs text-white/40">No assignments yet</p>
+                  ) : (
+                    <>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div className="h-full rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500" style={{ width: `${pct}%` }} />
+                      </div>
+                      <p className="mt-1 text-xs text-white/50">{pct}% complete</p>
+                    </>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-2">
+        {/* Recent activity */}
+        <section>
+          <h2 className="text-lg font-bold">Recent learning activity</h2>
+          {activity.length === 0 ? (
+            <p className="mt-3 text-sm text-white/50">Nothing yet — create a course, note or task to get started.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {activity.map((a, i) => (
+                <Link key={i} href={a.href} className="card-surface flex items-center justify-between gap-3 rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                  <span>{a.label}</span>
+                  <span className="shrink-0 text-xs text-white/40">{new Date(a.at).toLocaleDateString()}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Academic calendar preview */}
+        <section>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Academic calendar</h2>
+            <Link href="/learning/calendar" className="text-sm text-brand-blue-400 hover:underline">Full calendar →</Link>
+          </div>
+          {upcoming.length === 0 ? (
+            <p className="mt-3 text-sm text-white/50">No upcoming due dates.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {upcoming.map((t) => (
+                <div key={t.id} className="card-surface flex items-center justify-between gap-3 rounded-xl p-3 text-sm">
+                  <span>{t.title}</span>
+                  <span className="shrink-0 text-xs text-white/40">{new Date(t.due_date!).toLocaleDateString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-2">
+        {/* Upcoming assignments */}
+        <section>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Upcoming assignments</h2>
+            <Link href="/learning/tasks" className="text-sm text-brand-blue-400 hover:underline">All assignments →</Link>
+          </div>
+          {assignments.length === 0 ? (
+            <p className="mt-3 text-sm text-white/50">No course-linked assignments yet.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {assignments.map((t) => (
+                <div key={t.id} className="card-surface flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm">
+                  <div>
+                    <p>{t.title}</p>
+                    <p className="text-xs text-white/40">{courseName(t.course_id)}</p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${TASK_PRIORITY_COLORS[t.priority]}`}>{t.priority}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Recent notes + documents */}
+        <section>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Recent notes &amp; documents</h2>
+            <Link href="/learning/notes" className="text-sm text-brand-blue-400 hover:underline">All notes →</Link>
+          </div>
+          {allNotes.length === 0 ? (
+            <p className="mt-3 text-sm text-white/50">No notes yet.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {allNotes.map((n) => (
+                <Link key={n.id} href={`/learning/notes/${n.id}`} className="card-surface block rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                  {n.title}
+                </Link>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-white/40">
+            Documents (uploaded files with AI extraction) are{" "}
+            <Link href="/learning/documents" className="text-brand-blue-400 hover:underline">coming in Phase 2</Link>.
+          </p>
+        </section>
+      </div>
+
+      {/* Study goals */}
+      <section className="mt-10">
+        <h2 className="text-lg font-bold">Study goals</h2>
+        <Link href="/learning/goals" className="card-surface mt-3 block rounded-2xl p-5 text-sm text-white/60 hover:border-brand-purple-400/40">
+          Goal setting and habit tracking are coming in a later phase — <span className="text-brand-blue-400">see what&apos;s planned →</span>
+        </Link>
+      </section>
+    </div>
+  );
+}
+
+function StatCard({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="card-surface rounded-2xl p-4 text-center">
+      <p className="text-2xl font-extrabold">{value}</p>
+      <p className="mt-1 text-xs text-white/50">{label}</p>
+    </div>
+  );
+}

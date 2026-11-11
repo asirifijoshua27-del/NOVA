@@ -73,6 +73,8 @@ begin
   );
   insert into public.wallets (customer_id) values (new.id)
     on conflict (customer_id) do nothing;
+  insert into public.student_profiles (customer_id) values (new.id)
+    on conflict (customer_id) do nothing;
   return new;
 end;
 $$;
@@ -905,7 +907,146 @@ create policy "Customers can read their own generated media"
     )
   );
 
--- 17. Promote your own account to admin ------------------------------------
+-- 17. AI Learning & Life Management Studio (Phase 1: student foundation) ----
+-- A new, separate division reusing the same profiles/auth/wallet system —
+-- deliberately NOT touching `profiles.role` (that's the commerce admin/
+-- customer role; a teacher/institution-admin role system comes in a later
+-- phase as its own `institution_memberships` table, not by overloading this
+-- one). Only the foundational, zero-external-provider pieces ship this pass:
+-- a 1:1 profile extension, personal courses/subjects, manual notes, tasks.
+-- Document intelligence, lecture transcription, AI tutoring, exams, and
+-- institutions all come in later phases, each after its own cost/feasibility
+-- check for whatever external AI provider it would need.
+
+create table if not exists public.student_profiles (
+  customer_id uuid primary key references public.profiles (id) on delete cascade,
+  learning_level text,
+  institution_name text,
+  bio text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_profiles enable row level security;
+
+drop trigger if exists student_profiles_set_updated_at on public.student_profiles;
+create trigger student_profiles_set_updated_at
+  before update on public.student_profiles
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can view their own learning profile" on public.student_profiles;
+create policy "Students can view their own learning profile"
+  on public.student_profiles for select
+  using (auth.uid() = customer_id or public.is_admin());
+
+drop policy if exists "Students can update their own learning profile" on public.student_profiles;
+create policy "Students can update their own learning profile"
+  on public.student_profiles for update
+  using (auth.uid() = customer_id);
+
+-- Backfill for accounts created before this phase shipped (same pattern as
+-- the wallets backfill in section 9).
+insert into public.student_profiles (customer_id)
+select id from public.profiles
+on conflict (customer_id) do nothing;
+
+create table if not exists public.courses (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  name text not null,
+  code text,
+  description text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.courses enable row level security;
+
+drop policy if exists "Students can manage their own courses" on public.courses;
+create policy "Students can manage their own courses"
+  on public.courses for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create table if not exists public.subjects (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references public.courses (id) on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.subjects enable row level security;
+
+drop policy if exists "Students can manage subjects of their own courses" on public.subjects;
+create policy "Students can manage subjects of their own courses"
+  on public.subjects for all
+  using (
+    public.is_admin()
+    or exists (select 1 from public.courses c where c.id = course_id and c.customer_id = auth.uid())
+  )
+  with check (
+    exists (select 1 from public.courses c where c.id = course_id and c.customer_id = auth.uid())
+  );
+
+create table if not exists public.student_notes (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  course_id uuid references public.courses (id) on delete set null,
+  title text not null,
+  body text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_notes enable row level security;
+
+drop trigger if exists student_notes_set_updated_at on public.student_notes;
+create trigger student_notes_set_updated_at
+  before update on public.student_notes
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own notes" on public.student_notes;
+create policy "Students can manage their own notes"
+  on public.student_notes for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create table if not exists public.personal_tasks (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  course_id uuid references public.courses (id) on delete set null,
+  title text not null,
+  description text,
+  due_date date,
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'high')),
+  status text not null default 'open' check (status in ('open', 'done')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.personal_tasks enable row level security;
+
+drop trigger if exists personal_tasks_set_updated_at on public.personal_tasks;
+create trigger personal_tasks_set_updated_at
+  before update on public.personal_tasks
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own tasks" on public.personal_tasks;
+create policy "Students can manage their own tasks"
+  on public.personal_tasks for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+-- Indexes for the Learning Studio's own ownership/filter/join columns — not
+-- auto-created by Postgres for foreign keys, and these are exactly the
+-- columns every RLS policy and dashboard query above filters or joins on.
+create index if not exists idx_courses_customer_id on public.courses (customer_id);
+create index if not exists idx_subjects_course_id on public.subjects (course_id);
+create index if not exists idx_student_notes_customer_id on public.student_notes (customer_id);
+create index if not exists idx_student_notes_course_id on public.student_notes (course_id);
+create index if not exists idx_personal_tasks_customer_id on public.personal_tasks (customer_id);
+create index if not exists idx_personal_tasks_course_id on public.personal_tasks (course_id);
+
+-- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

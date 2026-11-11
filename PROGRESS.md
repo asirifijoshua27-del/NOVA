@@ -384,6 +384,183 @@ just pick a name — this is what was actually confirmed, not estimated:
       (client-side) are unaffected and are the only two services in this
       phase confirmed genuinely free and working.
 
+## AI Learning & Life Management Studio — Phase 0 audit + Phase 1 — ✅ DONE (code-complete + live-verified)
+A new, separate master brief: a full education/life-management platform (lecture capture +
+transcription, document OCR/RAG, AI tutoring, exams, institutions, personal life
+management) layered onto this same app, reusing its existing Supabase/Auth/credit-wallet/
+Paystack infrastructure rather than building a parallel system. Given the enormous scope,
+produced a written Phase 0 assessment first (what's reusable, what's genuinely new/
+unverified, a realistic 8-phase roadmap) and got it approved before writing any code — the
+brief itself asked for exactly this ("audit first, implement in phases, don't commit
+without permission").
+
+- [x] **Phase 0 finding worth flagging**: this brief assumes transcription and OCR will
+      work the same way the existing AI features do. Research this session found conflicting
+      signals on whether Gemini's audio/image *input* (as opposed to image *generation*,
+      which we already proved costs money) is actually free — unconfirmed either way. Per
+      the lesson from the image-generation correction above, **Phases 2 (documents/OCR) and
+      3 (lecture/transcription) each need their own live cost-verification pass before
+      being scoped for real** — not assumed free because text generation is.
+- [x] **Phase 1 (Student Foundation) — implemented**: a new `/learning` route namespace
+      (protected via `src/lib/supabase/middleware.ts`, same pattern as `/dashboard`/`/admin`),
+      reusing the existing `profiles`/auth/RLS conventions — zero new external providers,
+      zero new cost. New tables (`supabase/schema.sql` §17): `student_profiles` (1:1
+      extension of `profiles`, auto-created alongside `wallets` in the existing
+      `handle_new_user()` trigger), `courses`, `subjects`, `student_notes`,
+      `personal_tasks` — all owner-only RLS, same shape as existing `orders`/`purchases`
+      policies.
+- [x] Deliberately did **not** overload the existing `profiles.role` (`'customer'|'admin'`)
+      with learning-platform roles (teacher/institution admin) — that would mean rewriting
+      every existing `is_admin()`-based policy. A proper `institution_memberships` table
+      with its own per-institution role is deferred to Phase 6, once institutions exist.
+- [x] New pages: `/learning/dashboard`, `/learning/profile`, `/learning/courses` (+
+      `[id]` for subjects), `/learning/notes` (+ `new`/`[id]`), `/learning/tasks` — all
+      following the existing per-page-header convention (no shared dashboard layout file),
+      direct `supabase.from(...)` writes from client components (same pattern as
+      `ProductForm`/`CoursesManager`-style forms elsewhere in this app), not new API routes,
+      since RLS already permits owner writes. Linked from the main `/dashboard`.
+- [x] `npx tsc --noEmit` and `npm run build` both pass; checked in-browser that `/learning/*`
+      correctly redirects an unauthenticated visitor to `/login` (same as `/dashboard`).
+- [x] `supabase/schema.sql` re-run confirmed (the 5 new tables exist on the live project).
+- [x] **Live-tested end to end**: created a disposable test account (via Supabase's admin
+      API, `email_confirm: true`, to avoid the project's free-tier email-sending rate limit
+      that normal registration had already hit), logged in, and created a real course,
+      subject, note, and task through the actual `/learning/*` UI — all four saved,
+      displayed, and rolled up correctly on `/learning/dashboard`'s counts/recents.
+- [x] **RLS cross-account isolation confirmed**: with two real accounts holding separate
+      `courses` rows, the test account's authenticated session could query only its own
+      row — the other account's course never appeared, even though an admin (service-role)
+      query of the same table returned both. Test account and its data were then deleted
+      (cascades via `on delete cascade` from `auth.users` → `profiles` → every learning
+      table), leaving the original account's data untouched.
+- [x] **Found while testing, not a code bug**: Supabase's free-tier project has a very low
+      built-in email-send rate limit (a handful of emails/hour) for signup confirmations —
+      this session's earlier manual account creation during Phases 1-7 had already hit it,
+      so a fresh `/register` attempt failed with "email rate limit exceeded." Not something
+      the app can fix (it's a Supabase project setting); if you hit this while testing,
+      either wait ~an hour or configure custom SMTP in Supabase's dashboard
+      (Settings → Auth → SMTP Settings) for higher limits.
+- [ ] Phases 2-8 (documents, lectures, tutor/exams, calendar/goals/budget, teachers/
+      institutions, monetisation, security/deployment) are NOT started — each needs its own
+      scoping/approval pass, per the phased plan in this session's plan file.
+
+### Phase 1 enhancement — full student dashboard, nav, and CRUD completion — ✅ DONE
+
+A follow-up request to flesh out Phase 1 into a complete, navigable product rather than four
+bare CRUD pages. Zero new tables, zero new external providers — this is entirely new UI and
+queries over the same `courses`/`subjects`/`student_notes`/`personal_tasks` tables above.
+
+- [x] **New shared navigation**: `src/components/LearningNav.tsx` + `src/app/learning/layout.tsx`
+      give every `/learning/*` page a consistent header and an 11-item nav (Overview, My
+      Courses, My Notes, My Documents, My Lectures, AI Tutor, Study Planner, Assignments,
+      Calendar, Personal Goals, Settings), replacing each page's own repeated header markup.
+- [x] **Honest Coming Soon pages** for everything not yet real: My Documents (Phase 2), My
+      Lectures (Phase 3), AI Tutor (Phase 4), Study Planner and Personal Goals (Phase 5) —
+      each explains what's planned and why it isn't built yet, rather than a dead button or a
+      feature that silently does nothing.
+- [x] **Assignments** nav entry reuses the existing tasks page/table as-is (relabeled, not
+      duplicated) — a task linked to a course is treated as an "assignment" for progress
+      tracking; a task with no course is still a general to-do. No new concept, no new table.
+- [x] **Calendar** (`/learning/calendar`, new): a real agenda view grouped by date, built from
+      `personal_tasks.due_date` — not a fake/mock calendar, genuinely reads live data.
+- [x] **Course editing added** (`src/components/CourseEditForm.tsx`) — courses previously
+      supported create/delete only; now support full edit too, per the request's explicit
+      "created, edited and deleted" requirement.
+- [x] **Task editing added** (inline edit in `TasksManager.tsx`) — tasks previously supported
+      create/delete/toggle-done only; now support full edit (title, due date, priority,
+      course link) too.
+- [x] **Real course progress indicators**: each course card shows a progress bar computed
+      from `done / total` of its linked tasks — "No assignments yet" when there are none,
+      never a fake percentage.
+- [x] **Dashboard rebuilt** (`src/app/learning/dashboard/page.tsx`) with real-data-only
+      sections: Quick Actions (3 functional + 4 honest "(soon)" links), My Learning stats
+      (courses/notes/open-tasks/completion-rate, all computed from live queries), My Courses
+      cards with progress, Recent learning activity (a real feed merged from course/note/task
+      timestamps — no activity-log table added), Academic calendar preview, Upcoming
+      assignments, Recent notes, and a Study Goals "coming soon" card.
+- [x] **Found and fixed a real bug while live-testing**: the initial `layout.tsx` read the
+      session (`getAuthUser()`) at its own top level, which — per Next.js's documented Cache
+      Components rules — blocks `{children}` behind that same request instead of letting the
+      page stream independently. This caused every dynamic `[id]` page (course detail, note
+      detail) to render as a permanently-empty Suspense shell. Fixed by moving the session
+      read into `src/components/LearningChrome.tsx`, wrapped in its own `<Suspense>`, per the
+      framework's own "Authentication with Cache Components" guide — `{children}` now renders
+      independently. Confirmed in the production build: every `/learning/*` route changed
+      from fully dynamic (`ƒ`) to partial-prerender (`◐`), which is a genuine performance
+      improvement, not just a fix.
+- [x] **Live-tested again end to end** with a second disposable test account: created, edited,
+      and completed a course-linked task; created and edited a course (name/code/description);
+      added a subject; created and edited a note; confirmed the course progress bar, dashboard
+      stats, recent-activity feed, and calendar all updated correctly from real data; re-ran
+      the RLS cross-account check (two real accounts, each saw only their own `courses` row).
+      Checked mobile layout (375px) — nav scrolls horizontally, Quick Actions and stat cards
+      reflow to 2 columns. Test account and its data deleted afterward (cascades), original
+      account's data untouched.
+- [ ] Not yet tested: screen-reader/keyboard-only navigation beyond basic `aria-label`/
+      `aria-current` additions; no automated accessibility audit was run.
+
+### Phase 1 final validation and completion audit — ✅ DONE
+
+A dedicated audit pass before starting Phase 2, per explicit request: review visuals,
+re-verify every CRUD workflow with real data, inspect the schema (structure/FKs/indexes/RLS),
+confirm feature status is honestly labeled, and test persistence + cross-account isolation
+with real accounts. No rebuild — only fixes and additions on top of the existing Phase 1 work.
+
+- [x] **Found and fixed a real, site-wide layout bug** (not Learning-Studio-specific): the
+      shared `Navbar.tsx` switched from the mobile hamburger to the full desktop nav at
+      Tailwind's `md:` breakpoint (768px) — exactly tablet width — so at 768px the logo,
+      7 nav links, cart/login, and "Get Started" button all tried to fit in one row and
+      wrapped/overlapped ("Get Starte" clipped, "DigitalServices" squished together), with
+      horizontal page overflow. Fixed by moving the switch to `lg:` (1024px) — verified fixed
+      at 768px, and confirmed no regression at both full desktop width and mobile (hamburger
+      menu still opens/closes correctly).
+- [x] **Added course delete confirmation** (`window.confirm`, in both `CoursesManager.tsx`'s
+      list view and `CourseEditForm.tsx`'s detail-page view) — previously deleted immediately
+      with no confirmation. Verified: the dialog fires with the course's real name and a
+      clear warning about subjects/notes/tasks; cancelling it correctly aborts the delete
+      (confirmed directly — this environment's browser automation auto-dismisses native
+      `confirm()` dialogs, which happens to prove the cancel path).
+- [x] **Added missing indexes** (`supabase/schema.sql`): `courses.customer_id`,
+      `subjects.course_id`, `student_notes.customer_id`, `student_notes.course_id`,
+      `personal_tasks.customer_id`, `personal_tasks.course_id` — Postgres doesn't
+      auto-index foreign keys, and these are exactly the columns every RLS policy and
+      dashboard query filters or joins on. **Note: this project has no indexes anywhere else
+      either** (same for `orders`, `purchases`, etc.) — not a Learning-Studio-specific
+      regression, just a pre-existing project-wide gap closed here because it was explicitly
+      asked about. **Needs a schema.sql re-run** — DDL can't be applied from this session
+      without a direct Postgres connection string, only through Supabase's own SQL Editor.
+- [x] **Schema structure/FK/RLS review** (no changes needed, already correct): `customer_id`
+      columns reference `profiles(id) on delete cascade`; `subjects.course_id` cascades with
+      its course; `student_notes.course_id`/`personal_tasks.course_id` `set null` on course
+      delete (so a note/task survives losing its course link); every table has RLS enabled
+      with an owner-or-admin policy; `subjects` (which has no `customer_id` of its own)
+      correctly checks ownership through a `courses` join.
+- [x] **Verified no service-role key exposure**: `SUPABASE_SERVICE_ROLE_KEY` is read only in
+      `src/lib/supabase/serviceClient.ts`, which is guarded by `import "server-only"` (a
+      build-time error if ever imported into a Client Component) — no Learning Studio file
+      imports it.
+- [x] **Full CRUD re-verified with a fresh real account**: created/edited a course (name +
+      code), confirmed the delete-confirmation dialog; created/edited a note; created/edited
+      a task (title, priority, due date, course link), marked it complete, deleted it —
+      every step confirmed visually after each action.
+- [x] **Dashboard statistics re-confirmed real**: courses/notes/open-tasks counts and
+      completion rate matched the actual data at every step, including dropping to `0`/`—`
+      after the test task was deleted — no hardcoded or stale numbers.
+- [x] **Persistence verified**: refreshed the page (data intact), logged out and back in
+      (course and note both still present, exactly as left).
+- [x] **Cross-account isolation re-verified two ways** with a second fresh account: (1)
+      navigating directly to the first account's course/note URLs returned a real 404, not
+      a data leak; (2) the second account's own dashboard and course list showed genuinely
+      `0` — the first account's data never appeared anywhere.
+- [x] **Feature status re-confirmed honest**: Coming Soon pages (Documents, Lectures, AI
+      Tutor, Study Planner, Personal Goals) are clearly labeled "Coming soon · Phase N" and
+      explain why, not disguised as working features.
+- [x] Both test accounts and all their data deleted after testing; `npx tsc --noEmit` and
+      `npm run build` both pass clean; no regressions found in the rest of the site (home
+      page and mobile menu re-checked given the Navbar change touches every page).
+- [ ] **Outstanding**: re-run `supabase/schema.sql` to apply the new indexes (safe,
+      additive — `create index if not exists`, won't touch data or other tables).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

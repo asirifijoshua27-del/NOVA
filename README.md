@@ -189,6 +189,14 @@ background removal.
   a generated image. Customers fill in their own details and rough notes; AI
   only polishes the wording (it never invents a job, employer or
   qualification). Uses the same credit wallet as the studio above.
+- **Learning Studio** (`/learning/dashboard`): a separate education/life-management
+  division — courses (with real progress bars from linked assignments), subjects,
+  notes, tasks/assignments, and a due-date calendar, all with full create/edit/delete,
+  no AI or extra setup needed. A consistent nav covers 11 sections; anything not yet
+  built (documents, lectures, AI tutor, study planner, personal goals) shows an honest
+  "coming soon" page instead of a dead button. See PROGRESS.md for the much larger
+  brief this is Phase 1 of, and why the later phases (lecture transcription, document
+  OCR, AI tutoring, institutions) are deliberately not started yet.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
