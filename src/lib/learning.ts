@@ -58,6 +58,29 @@ export type PersonalTask = {
   updated_at: string;
 };
 
+export const DOCUMENT_STATUSES = ["processing", "ready", "failed"] as const;
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
+export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, { label: string; color: string }> = {
+  processing: { label: "Processing", color: "bg-brand-blue-500/20 text-brand-blue-300" },
+  ready: { label: "Ready", color: "bg-green-500/20 text-green-300" },
+  failed: { label: "Failed", color: "bg-red-500/20 text-red-300" },
+};
+
+export type StudentDocument = {
+  id: string;
+  customer_id: string;
+  course_id: string | null;
+  file_name: string;
+  storage_path: string;
+  mime_type: string;
+  extracted_text: string | null;
+  status: DocumentStatus;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export const LEARNING_LEVELS = [
   "Secondary school",
   "SHS",

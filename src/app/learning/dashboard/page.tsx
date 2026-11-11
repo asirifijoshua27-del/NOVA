@@ -5,13 +5,13 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import QuickActions from "@/components/QuickActions";
-import { TASK_PRIORITY_COLORS, type Course, type PersonalTask, type StudentNote } from "@/lib/learning";
+import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Overview" };
 export const instant = false;
 
 type ActivityItem = {
-  type: "course" | "note" | "task_done";
+  type: "course" | "note" | "task_done" | "document";
   label: string;
   at: string;
   href: string;
@@ -24,15 +24,17 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }] = await Promise.all([
+  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }] = await Promise.all([
     supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
     supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
     supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
+    supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
   ]);
 
   const allCourses = courses ?? [];
   const allNotes = notes ?? [];
   const allTasks = tasks ?? [];
+  const allDocuments = documents ?? [];
 
   const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
 
@@ -67,6 +69,7 @@ export default async function LearningDashboardPage() {
     ...allCourses.map((c): ActivityItem => ({ type: "course", label: `Added course "${c.name}"`, at: c.created_at, href: `/learning/courses/${c.id}` })),
     ...allNotes.map((n): ActivityItem => ({ type: "note", label: `Updated note "${n.title}"`, at: n.updated_at, href: `/learning/notes/${n.id}` })),
     ...doneTasks.map((t): ActivityItem => ({ type: "task_done", label: `Completed "${t.title}"`, at: t.updated_at, href: "/learning/tasks" })),
+    ...allDocuments.map((d): ActivityItem => ({ type: "document", label: `Uploaded "${d.file_name}"`, at: d.created_at, href: `/learning/documents/${d.id}` })),
   ]
     .sort((a, b) => (a.at > b.at ? -1 : 1))
     .slice(0, 5);
@@ -205,10 +208,25 @@ export default async function LearningDashboardPage() {
               ))}
             </div>
           )}
-          <p className="mt-2 text-xs text-white/40">
-            Documents (uploaded files with AI extraction) are{" "}
-            <Link href="/learning/documents" className="text-brand-blue-400 hover:underline">coming in Phase 2</Link>.
-          </p>
+
+          <div className="mt-4 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white/60">Documents</h3>
+            <Link href="/learning/documents" className="text-xs text-brand-blue-400 hover:underline">All documents →</Link>
+          </div>
+          {allDocuments.length === 0 ? (
+            <p className="mt-2 text-sm text-white/50">No documents yet.</p>
+          ) : (
+            <div className="mt-2 space-y-2">
+              {allDocuments.map((d) => (
+                <Link key={d.id} href={`/learning/documents/${d.id}`} className="card-surface flex items-center justify-between gap-2 rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                  <span>{d.file_name}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${DOCUMENT_STATUS_LABELS[d.status].color}`}>
+                    {DOCUMENT_STATUS_LABELS[d.status].label}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 

@@ -1046,6 +1046,87 @@ create index if not exists idx_student_notes_course_id on public.student_notes (
 create index if not exists idx_personal_tasks_customer_id on public.personal_tasks (customer_id);
 create index if not exists idx_personal_tasks_course_id on public.personal_tasks (course_id);
 
+-- 17.1 Learning Studio Phase 2a: Document Intelligence -----------------------
+-- Upload a document (PDF/scanned image), extract its text with Gemini, and
+-- ask questions about that one document. Live-verified this session against
+-- the real GEMINI_API_KEY: image/document *understanding* (input) succeeds
+-- with zero billing/quota error on gemini-3.1-flash-lite — the same model
+-- already used for free text features everywhere else in this app. That is
+-- a different capability from image *generation* (src/lib/imageGeneration.ts),
+-- which genuinely does need Google Cloud Billing — so this feature is NOT
+-- gated behind an *_ENABLED flag the way image/video generation is; it's
+-- gated only on GEMINI_API_KEY being present, same as the plain-text AI
+-- assist features. No credit-wallet involvement either: it costs nothing to
+-- run, so there is nothing to bill for.
+
+create table if not exists public.student_documents (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  course_id uuid references public.courses (id) on delete set null,
+  file_name text not null,
+  storage_path text not null,
+  mime_type text not null,
+  extracted_text text,
+  status text not null default 'processing' check (status in ('processing', 'ready', 'failed')),
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_documents enable row level security;
+
+drop trigger if exists student_documents_set_updated_at on public.student_documents;
+create trigger student_documents_set_updated_at
+  before update on public.student_documents
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own documents" on public.student_documents;
+create policy "Students can manage their own documents"
+  on public.student_documents for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_student_documents_customer_id on public.student_documents (customer_id);
+create index if not exists idx_student_documents_course_id on public.student_documents (course_id);
+
+-- Private bucket for uploaded documents, 10MB limit (matches order-files),
+-- common scanned-document/image types only.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'student-documents', 'student-documents', false, 10485760,
+  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Files are stored at "<customer_id>/<filename>" — simpler than order-files'
+-- "<order_id>/<filename>" because there's no pre-existing parent row to key
+-- off; the folder itself is the owner id, checked directly against auth.uid().
+drop policy if exists "Students can read their own documents in storage" on storage.objects;
+create policy "Students can read their own documents in storage"
+  on storage.objects for select
+  using (
+    bucket_id = 'student-documents'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
+drop policy if exists "Students can upload their own documents to storage" on storage.objects;
+create policy "Students can upload their own documents to storage"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'student-documents'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Students can delete their own documents from storage" on storage.objects;
+create policy "Students can delete their own documents from storage"
+  on storage.objects for delete
+  using (
+    bucket_id = 'student-documents'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

@@ -561,6 +561,85 @@ with real accounts. No rebuild — only fixes and additions on top of the existi
 - [ ] **Outstanding**: re-run `supabase/schema.sql` to apply the new indexes (safe,
       additive — `create index if not exists`, won't touch data or other tables).
 
+### Phase 2a — Document Intelligence (upload, OCR extraction, single-document Q&A) — ✅ DONE
+
+Before starting this, live-verified document/image **understanding** (as opposed to image
+*generation*, confirmed paid in Phase 7) against the real `GEMINI_API_KEY`:
+
+- [x] Sent a real PNG to `gemini-3.1-flash-lite` (the same model already used for free text
+      everywhere in this app) asking for a description — succeeded, zero billing/quota error.
+- [x] Sent a hand-built one-page PDF containing "INVOICE NUMBER 48213" / "TOTAL DUE 500 GHS"
+      and asked the model to extract both — it returned them exactly right. Real OCR-style
+      extraction, not just MIME-type acceptance.
+- [x] `gemini-embedding-001` (for a *future* cross-document RAG phase, not used yet) also
+      succeeded, 3072-dimension vectors, zero billing error.
+- [x] **Conclusion, and why this feature ships without an `*_ENABLED` flag or a credit
+      cost**: document/image input is free on the same key/model already in production —
+      a materially different situation from image *generation*. Unlike Phase 7's image/video
+      gating (which exists because that genuinely costs money), this costs nothing to run,
+      so it's gated only on `GEMINI_API_KEY` being present, same as the plain-text AI assist
+      features — no new pricing row, no wallet involvement.
+
+**Scope is Phase 2a only** (approved, written to the session's plan file): upload one
+document, extract its text, ask questions about *that one document*. Cross-document
+search/RAG across many documents is explicitly deferred to a future Phase 2b — it needs
+pgvector + an embeddings/chunking pipeline, unnecessary complexity until there's more than
+one document to search across.
+
+- [x] New table `student_documents` (`customer_id`, `course_id` nullable, `file_name`,
+      `storage_path`, `mime_type`, `extracted_text`, `status`, `error`, timestamps) — same
+      owner-only RLS shape as `student_notes`, same indexing the audit pass added elsewhere.
+- [x] New private storage bucket `student-documents` (10MB limit, PDF/PNG/JPEG/WEBP only),
+      mirroring the existing `order-files` bucket pattern — read/insert/delete policies keyed
+      directly on `auth.uid()` as the path's folder (simpler than `order-files`, which keys
+      off a pre-existing `order_id`, since here the uploading user *is* the owner).
+- [x] `src/lib/documentIntelligence.ts` (new, server-only) — `extractDocumentText` (a
+      literal-transcription prompt: no summarizing, no commentary) and
+      `answerDocumentQuestion` (answers strictly from the passed document text, told to say
+      "not in this document" rather than invent — same anti-hallucination discipline as the
+      CV builder's prompts).
+- [x] `POST /api/learning/documents` (new) — one request: upload → insert row → extract →
+      update row, using the session-respecting server client throughout (no service-role key
+      anywhere in this feature — it was never needed, since the bucket has its own
+      user-scoped insert policy).
+- [x] `POST /api/learning/documents/[id]/ask` (new) — answers a question about one document,
+      re-checks ownership server-side rather than trusting the URL.
+- [x] `/learning/documents` (replaces the Phase 1 stub) — list + upload form.
+- [x] `/learning/documents/[id]` (new) — extracted text, a Q&A box, and a delete button
+      (with confirmation, and the storage object is actually removed too, not just the row —
+      the first user-deletable row in this app that owns a storage file).
+- [x] Dashboard: "coming in Phase 2" line replaced with a real recent-documents list;
+      document uploads now appear in the Recent learning activity feed too.
+- [x] "Upload learning document" Quick Action is now functional.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; new routes appear as
+      partial-prerender (`◐`), consistent with the Phase 1 layout fix.
+- [x] **Live-tested end to end** with two disposable accounts, after `schema.sql` was
+      re-run (took two attempts — the first re-run turned out to be a stale copy that
+      didn't include this section; re-checking directly against the live project caught it
+      before any testing was wasted on it):
+  - [x] Uploaded a real PDF (`test-invoice.pdf`, containing "STUDY NOTE TITLE:
+        PHOTOSYNTHESIS" / "KEY FACT: CHLOROPHYLL ABSORBS LIGHT") through the **actual**
+        `/api/learning/documents` route — a real authenticated HTTP POST with multipart
+        `FormData`, not just a logic replica — and the real page at `/learning/documents/[id]`
+        rendered the exact extracted text.
+  - [x] Asked a question answerable from the text ("What absorbs light?") through the real
+        UI and the real `/ask` route — got "Chlorophyll." Asked one that isn't in the
+        document ("What is the capital of Ghana?") — got "That isn't in this document."
+        instead of an invented answer, confirming the anti-hallucination prompt works.
+  - [x] Confirmed unauthenticated requests to both routes are rejected (401).
+  - [x] Confirmed cross-account isolation three ways: the `/ask` route 404s on another
+        account's document id ("Document not found"), the detail *page* 404s the same way,
+        and a direct RLS-scoped table query from the second account returns 0 rows.
+  - [x] Deleted a document and confirmed both the `student_documents` row and the storage
+        object are gone (checked the storage folder directly — empty afterward).
+  - [x] Both test accounts and all test documents deleted afterward; confirmed `0` rows
+        remain in `student_documents`.
+  - Note: file upload was tested via a direct authenticated HTTP request (constructing the
+        same cookies `@supabase/ssr` would) rather than through the built-in browser's UI,
+        because that browser's automation can't drive a native file-picker dialog and Claude
+        in Chrome wasn't connected this session — this still exercises the real route,
+        multipart parsing, and auth middleware, not just the underlying logic.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

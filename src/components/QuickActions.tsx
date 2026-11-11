@@ -4,7 +4,7 @@ const ACTIONS = [
   { label: "Create course", href: "/learning/courses", functional: true },
   { label: "Create note", href: "/learning/notes/new", functional: true },
   { label: "Create task", href: "/learning/tasks", functional: true },
-  { label: "Upload learning document", href: "/learning/documents", functional: false },
+  { label: "Upload learning document", href: "/learning/documents", functional: true },
   { label: "Start lecture recording", href: "/learning/lectures", functional: false },
   { label: "Ask AI Tutor", href: "/learning/tutor", functional: false },
   { label: "View study planner", href: "/learning/planner", functional: false },
