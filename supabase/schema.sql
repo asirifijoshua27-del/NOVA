@@ -1127,6 +1127,83 @@ create policy "Students can delete their own documents from storage"
     and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
   );
 
+-- 17.2 Learning Studio Phase 3a: Lecture Capture -----------------------------
+-- Record (or upload) a lecture's audio, transcribe it, and optionally
+-- generate a short AI summary on demand. Live-verified this session against
+-- the real GEMINI_API_KEY: a synthetic tone AND a real spoken sentence
+-- (generated locally with Windows' own text-to-speech, zero cost) both
+-- transcribed correctly with zero billing/quota error on the same
+-- gemini-3.1-flash-lite model already used everywhere else in this app — so,
+-- like Document Intelligence, this needs no *_ENABLED flag and no credit cost.
+
+create table if not exists public.lecture_recordings (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  course_id uuid references public.courses (id) on delete set null,
+  file_name text not null,
+  storage_path text not null,
+  mime_type text not null,
+  transcript text,
+  summary text,
+  status text not null default 'processing' check (status in ('processing', 'ready', 'failed')),
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.lecture_recordings enable row level security;
+
+drop trigger if exists lecture_recordings_set_updated_at on public.lecture_recordings;
+create trigger lecture_recordings_set_updated_at
+  before update on public.lecture_recordings
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own lecture recordings" on public.lecture_recordings;
+create policy "Students can manage their own lecture recordings"
+  on public.lecture_recordings for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_lecture_recordings_customer_id on public.lecture_recordings (customer_id);
+create index if not exists idx_lecture_recordings_course_id on public.lecture_recordings (course_id);
+
+-- Private bucket for recorded/uploaded lecture audio, 20MB limit — Gemini's
+-- own inline-data ceiling, so nothing accepted here could fail to transcribe
+-- for being too large anyway.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'lecture-recordings', 'lecture-recordings', false, 20971520,
+  array['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/ogg']
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Same path convention as student-documents: "<customer_id>/<filename>".
+drop policy if exists "Students can read their own lecture recordings in storage" on storage.objects;
+create policy "Students can read their own lecture recordings in storage"
+  on storage.objects for select
+  using (
+    bucket_id = 'lecture-recordings'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
+drop policy if exists "Students can upload their own lecture recordings to storage" on storage.objects;
+create policy "Students can upload their own lecture recordings to storage"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'lecture-recordings'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Students can delete their own lecture recordings from storage" on storage.objects;
+create policy "Students can delete their own lecture recordings from storage"
+  on storage.objects for delete
+  using (
+    bucket_id = 'lecture-recordings'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

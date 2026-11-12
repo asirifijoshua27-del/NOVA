@@ -26,7 +26,7 @@ function getClient(): GoogleGenAI {
 // currently available for this key, or check aistudio.google.com/docs.
 const MODEL = "gemini-3.1-flash-lite";
 
-export type AiTask = "expand-brief" | "product-description" | "cv-summary" | "cv-bullets";
+export type AiTask = "expand-brief" | "product-description" | "cv-summary" | "cv-bullets" | "lecture-summary";
 
 // System prompts are chosen server-side by task name, never accepted from
 // the client — a caller can only pick which built-in prompt runs, not
@@ -63,6 +63,15 @@ const SYSTEM_PROMPTS: Record<AiTask, string> = {
     "invent responsibilities, metrics or achievements that aren't stated or " +
     "clearly implied. Output ONLY the bullet points, one per line, with no " +
     "bullet symbol, numbering, heading or preamble.",
+  "lecture-summary":
+    "You summarize lecture transcripts for students. Given a transcript, write " +
+    "a short summary (3-6 bullet points) of the key points actually covered. " +
+    "ONLY use what the transcript says — do not invent facts, examples, or " +
+    "topics that weren't actually mentioned, and do not add outside knowledge " +
+    "about the subject. If the transcript is too short, garbled, or unclear to " +
+    "summarize meaningfully, say so plainly instead of inventing content. " +
+    "Output ONLY the bullet points, one per line, with no bullet symbol, " +
+    "numbering, heading or preamble.",
 };
 
 export async function generateAssistText(task: AiTask, userInput: string): Promise<string> {

@@ -640,6 +640,61 @@ one document to search across.
         in Chrome wasn't connected this session — this still exercises the real route,
         multipart parsing, and auth middleware, not just the underlying logic.
 
+### Phase 3a — Lecture Capture (record/upload audio, transcribe, AI summary) — ✅ DONE
+
+Before starting this, live-verified audio understanding (transcription) against the real
+`GEMINI_API_KEY`:
+
+- [x] A synthetic sine-wave WAV sent to `gemini-3.1-flash-lite` succeeded with zero
+      billing/quota error, correctly described as "a sine wave tone."
+- [x] **Real speech**: generated a WAV locally with Windows' built-in `System.Speech`
+      text-to-speech (zero cost, no new provider) saying "Today's lecture covers the
+      mitochondria, which is the powerhouse of the cell." Asked the same model to
+      transcribe it word for word — came back **character-for-character correct**.
+- [x] **Conclusion**: same as Phase 2a's document understanding — free on the same
+      key/model already in production, so this ships with no `*_ENABLED` flag and no
+      credit-wallet cost.
+
+**Scope**: record a lecture in-browser (`MediaRecorder`, a standard Web API, no new
+provider) or upload an existing audio file, get a transcript, and generate an AI summary
+on demand. Capped at 20MB (Gemini's own inline-data ceiling) — long lectures beyond that,
+live real-time partial transcription while recording, and speaker diarization are all
+explicitly deferred to a future Phase 3b.
+
+- [x] New table `lecture_recordings` + new private bucket `lecture-recordings` — same
+      owner-only RLS shape and path convention as Phase 2a's `student_documents`.
+- [x] `src/lib/lectureIntelligence.ts` (new) — `transcribeAudio`, same literal-transcription,
+      anti-invention discipline as `documentIntelligence.ts`.
+- [x] `"lecture-summary"` added to `src/lib/ai.ts`'s `AiTask` type (reuses the existing
+      `generateAssistText`, since summarizing a transcript is text-in/text-out like the CV
+      builder's tasks) — called directly from a dedicated route rather than through the
+      generic `/api/ai/assist` endpoint, since that one caps input at 1000 characters (fine
+      for a short brief, far too short for a full transcript).
+- [x] `POST /api/learning/lectures` (upload/record → transcribe) and
+      `POST /api/learning/lectures/[id]/summarize` (on-demand summary) — same
+      session-respecting-client, no-service-role-needed shape as Phase 2a's routes.
+- [x] `src/components/LectureRecorder.tsx` (new) — `getUserMedia` + `MediaRecorder` with
+      Start/Stop and a running timer, plus a plain file-upload alternative.
+- [x] `/learning/lectures` (replaces the Phase 1 stub) and `/learning/lectures/[id]` (audio
+      playback via a signed URL, transcript, summary button, delete with confirmation that
+      removes the storage object too) — both new.
+- [x] Dashboard: lecture recordings now join the Recent learning activity feed.
+- [x] "Start lecture recording" Quick Action is now functional.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; new routes appear as
+      partial-prerender (`◐`), consistent with the rest of `/learning/*`.
+- [x] **Live-tested end to end** with two disposable accounts, after a fresh `schema.sql`
+      re-run was confirmed directly against the live project: uploaded a real speech WAV
+      (generated locally via Windows TTS) through the actual `/api/learning/lectures`
+      route — transcript came back character-for-character correct; generated a summary
+      through the real `/summarize` route — accurate, no invented content; confirmed
+      unauthenticated requests to both routes are rejected (401); viewed the recording in
+      the real browser UI — audio played back correctly via its signed URL, transcript and
+      summary rendered correctly; confirmed the delete-confirmation dialog fires with the
+      real file name and correctly aborts on cancel; confirmed cross-account isolation two
+      ways — the detail page 404s and the `/summarize` route 404s ("Recording not found")
+      for a second account. All test data and both test accounts deleted afterward
+      (confirmed `0` rows remain).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

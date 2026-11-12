@@ -81,6 +81,27 @@ export type StudentDocument = {
   updated_at: string;
 };
 
+// Lecture recordings go through the same processing/ready/failed lifecycle
+// as documents, so they reuse DocumentStatus/DOCUMENT_STATUS_LABELS directly
+// (the labels — "Processing"/"Ready"/"Failed" — are generic, not document-
+// specific wording) rather than duplicating an identical type and color map.
+export type LectureStatus = DocumentStatus;
+
+export type LectureRecording = {
+  id: string;
+  customer_id: string;
+  course_id: string | null;
+  file_name: string;
+  storage_path: string;
+  mime_type: string;
+  transcript: string | null;
+  summary: string | null;
+  status: LectureStatus;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export const LEARNING_LEVELS = [
   "Secondary school",
   "SHS",

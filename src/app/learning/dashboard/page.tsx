@@ -5,13 +5,13 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import QuickActions from "@/components/QuickActions";
-import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
+import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type LectureRecording, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Overview" };
 export const instant = false;
 
 type ActivityItem = {
-  type: "course" | "note" | "task_done" | "document";
+  type: "course" | "note" | "task_done" | "document" | "lecture";
   label: string;
   at: string;
   href: string;
@@ -24,17 +24,19 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }] = await Promise.all([
+  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }] = await Promise.all([
     supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
     supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
     supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
     supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
+    supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
   ]);
 
   const allCourses = courses ?? [];
   const allNotes = notes ?? [];
   const allTasks = tasks ?? [];
   const allDocuments = documents ?? [];
+  const allLectures = lectures ?? [];
 
   const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
 
@@ -70,6 +72,7 @@ export default async function LearningDashboardPage() {
     ...allNotes.map((n): ActivityItem => ({ type: "note", label: `Updated note "${n.title}"`, at: n.updated_at, href: `/learning/notes/${n.id}` })),
     ...doneTasks.map((t): ActivityItem => ({ type: "task_done", label: `Completed "${t.title}"`, at: t.updated_at, href: "/learning/tasks" })),
     ...allDocuments.map((d): ActivityItem => ({ type: "document", label: `Uploaded "${d.file_name}"`, at: d.created_at, href: `/learning/documents/${d.id}` })),
+    ...allLectures.map((l): ActivityItem => ({ type: "lecture", label: `Recorded "${l.file_name}"`, at: l.created_at, href: `/learning/lectures/${l.id}` })),
   ]
     .sort((a, b) => (a.at > b.at ? -1 : 1))
     .slice(0, 5);
