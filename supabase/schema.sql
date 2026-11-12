@@ -1204,6 +1204,41 @@ create policy "Students can delete their own lecture recordings from storage"
     and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
   );
 
+-- 17.3 Learning Studio Phase 5a: Personal Goals -----------------------------
+-- Plain CRUD, no AI, no new provider — structurally the same as
+-- personal_tasks (title, optional course, optional date, status) but
+-- semantically longer-term and without a priority/urgency field. Habits and
+-- budgeting (the rest of the master brief's Phase 5) are deliberately
+-- deferred to their own future sub-phases — genuinely separate domains.
+
+create table if not exists public.personal_goals (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  course_id uuid references public.courses (id) on delete set null,
+  title text not null,
+  description text,
+  target_date date,
+  status text not null default 'active' check (status in ('active', 'completed', 'abandoned')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.personal_goals enable row level security;
+
+drop trigger if exists personal_goals_set_updated_at on public.personal_goals;
+create trigger personal_goals_set_updated_at
+  before update on public.personal_goals
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own goals" on public.personal_goals;
+create policy "Students can manage their own goals"
+  on public.personal_goals for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_personal_goals_customer_id on public.personal_goals (customer_id);
+create index if not exists idx_personal_goals_course_id on public.personal_goals (course_id);
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

@@ -5,7 +5,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import QuickActions from "@/components/QuickActions";
-import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type LectureRecording, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
+import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type LectureRecording, type PersonalGoal, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Overview" };
 export const instant = false;
@@ -24,12 +24,13 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }] = await Promise.all([
+  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }] = await Promise.all([
     supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
     supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
     supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
     supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
     supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
+    supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
   ]);
 
   const allCourses = courses ?? [];
@@ -37,6 +38,7 @@ export default async function LearningDashboardPage() {
   const allTasks = tasks ?? [];
   const allDocuments = documents ?? [];
   const allLectures = lectures ?? [];
+  const activeGoals = (goals ?? []).filter((g) => g.status === "active");
 
   const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
 
@@ -235,10 +237,26 @@ export default async function LearningDashboardPage() {
 
       {/* Study goals */}
       <section className="mt-10">
-        <h2 className="text-lg font-bold">Study goals</h2>
-        <Link href="/learning/goals" className="card-surface mt-3 block rounded-2xl p-5 text-sm text-white/60 hover:border-brand-purple-400/40">
-          Goal setting and habit tracking are coming in a later phase — <span className="text-brand-blue-400">see what&apos;s planned →</span>
-        </Link>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Study goals</h2>
+          <Link href="/learning/goals" className="text-sm text-brand-blue-400 hover:underline">
+            {activeGoals.length} active →
+          </Link>
+        </div>
+        {activeGoals.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">No active goals — set one to track longer-term progress.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {activeGoals.slice(0, 3).map((g) => (
+              <Link key={g.id} href="/learning/goals" className="card-surface flex items-center justify-between gap-3 rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                <span>{g.title}</span>
+                <span className="shrink-0 text-xs text-white/40">
+                  {g.target_date ? new Date(g.target_date).toLocaleDateString() : "No target date"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

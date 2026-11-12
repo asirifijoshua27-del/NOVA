@@ -760,6 +760,38 @@ Same as 4a: no cost-verification needed — plain-text AI, already confirmed fre
       rejects an unauthenticated request (401, via `curl`). Test account and note deleted
       afterward (cascade).
 
+### Phase 5a — Personal Goals — ✅ DONE
+
+The master brief's Phase 5 is "Calendar, assignments, goals, habits, budgeting" — Calendar
+and Assignments were already built in the Phase 1 enhancement/audit pass, so this scopes
+just the remaining **goals** piece. Habits (recurring check-ins — a different data shape)
+and budgeting (a different domain) are deliberately deferred to their own future phases.
+No AI, no new provider, no live-cost-verification gate — plain CRUD, same shape as
+`personal_tasks`.
+
+- [x] `/learning/goals` (was a Coming Soon stub) is now a real goal tracker —
+      `src/components/GoalsManager.tsx`, mirroring `TasksManager.tsx`'s shape (inline add
+      form, list, status toggle, inline edit, delete) minus the priority field tasks have,
+      since goals aren't urgency-ranked the same way.
+- [x] New table `personal_goals` (`title`, optional `course_id`/`target_date`, `status`
+      checked to `active`/`completed`/`abandoned`) — same owner-only RLS shape and
+      indexing as every other Learning Studio table.
+- [x] Dashboard's "Study goals" section now shows a real active-goal count and a short
+      list (same pattern as the courses/documents sections), replacing the old static
+      Coming Soon card.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; `/learning/goals` appears as
+      partial-prerender (`◐`), consistent with the rest of `/learning/*`.
+- [x] **Live-tested end to end** with two disposable accounts, after confirming the fresh
+      `schema.sql` re-run directly against the live project: created a goal, edited it to
+      add a target date, confirmed the dashboard's "Study goals" widget showed "1 active"
+      and the goal with its date; marked it complete and confirmed it both disappeared from
+      the default view and the dashboard count dropped to "0 active" in real time (not
+      stale/cached); toggled "Show completed goals" and confirmed the strikethrough title
+      and green "completed" badge; deleted it. Created a second goal with a distinctive
+      title and confirmed a second account's goals list showed "No goals to show" — zero
+      leakage. Both test accounts and all data deleted afterward (confirmed `0` rows
+      remain).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

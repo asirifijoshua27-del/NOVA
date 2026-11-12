@@ -191,10 +191,10 @@ background removal.
   qualification). Uses the same credit wallet as the studio above.
 - **Learning Studio** (`/learning/dashboard`): a separate education/life-management
   division — courses (with real progress bars from linked assignments), subjects,
-  notes, tasks/assignments, and a due-date calendar, all with full create/edit/delete,
-  no AI or extra setup needed. A consistent nav covers 11 sections; anything not yet
-  built (study planner, personal goals) shows an honest "coming soon" page instead of
-  a dead button.
+  notes, tasks/assignments, a due-date calendar, and longer-term personal goals, all
+  with full create/edit/delete, no AI or extra setup needed. A consistent nav covers 11
+  sections; anything not yet built (study planner, habits, budgeting) shows an honest
+  "coming soon" page instead of a dead button.
   **My Documents**: upload a PDF or scanned image, get real AI text extraction, and ask
   questions about that one document. **My Lectures**: record audio right in the browser
   or upload a file, get a real transcript and an on-demand AI summary. **AI Tutor**: a
@@ -205,8 +205,8 @@ background removal.
   browser. All of this uses the same free Gemini key as the rest of the app's AI
   features, confirmed live to need no billing (unlike AI image/video generation), so
   none of it costs credits either. See PROGRESS.md for the much larger brief this is
-  Phase 1-4b of, and why the remaining phases (cross-document search, institutions,
-  monetisation) are deliberately not started yet.
+  Phase 1-5a of, and why the remaining phases (cross-document search, habits/budgeting,
+  institutions, monetisation) are deliberately not started yet.
 
 ## What's not built yet (by design — see PROGRESS.md)
 

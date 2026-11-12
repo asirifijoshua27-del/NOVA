@@ -102,6 +102,27 @@ export type LectureRecording = {
   updated_at: string;
 };
 
+export const GOAL_STATUSES = ["active", "completed", "abandoned"] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
+export const GOAL_STATUS_COLORS: Record<GoalStatus, string> = {
+  active: "bg-brand-blue-500/20 text-brand-blue-300",
+  completed: "bg-green-500/20 text-green-300",
+  abandoned: "bg-white/10 text-white/50",
+};
+
+export type PersonalGoal = {
+  id: string;
+  customer_id: string;
+  course_id: string | null;
+  title: string;
+  description: string | null;
+  target_date: string | null;
+  status: GoalStatus;
+  created_at: string;
+  updated_at: string;
+};
+
 export const LEARNING_LEVELS = [
   "Secondary school",
   "SHS",
