@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import QuickActions from "@/components/QuickActions";
 import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type LectureRecording, type PersonalGoal, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
+import type { ResearchProject } from "@/lib/research";
 
 export const metadata: Metadata = { title: "Overview" };
 export const instant = false;
@@ -24,13 +25,14 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }] = await Promise.all([
+  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }, { data: researchResult }] = await Promise.all([
     supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
     supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
     supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
     supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
     supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
     supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
+    supabase.from("research_projects").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).returns<ResearchProject[]>(),
   ]);
 
   const allCourses = courses ?? [];
@@ -39,6 +41,7 @@ export default async function LearningDashboardPage() {
   const allDocuments = documents ?? [];
   const allLectures = lectures ?? [];
   const activeGoals = (goals ?? []).filter((g) => g.status === "active");
+  const researchProjects = researchResult ?? [];
 
   const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
 
@@ -253,6 +256,32 @@ export default async function LearningDashboardPage() {
                 <span className="shrink-0 text-xs text-white/40">
                   {g.target_date ? new Date(g.target_date).toLocaleDateString() : "No target date"}
                 </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* AI Research & PDF Studio */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">AI Research &amp; PDF Studio</h2>
+          <Link href="/learning/research" className="text-sm text-brand-blue-400 hover:underline">
+            {researchProjects.length} project{researchProjects.length === 1 ? "" : "s"} →
+          </Link>
+        </div>
+        {researchProjects.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">
+            No research projects yet —{" "}
+            <Link href="/learning/research/new" className="text-brand-blue-400 hover:underline">start one</Link> to
+            move from an assignment question to a finished document.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {researchProjects.slice(0, 3).map((p) => (
+              <Link key={p.id} href={`/learning/research/${p.id}`} className="card-surface flex items-center justify-between gap-3 rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                <span>{p.title}</span>
+                <span className="shrink-0 text-xs text-white/40">{p.status}</span>
               </Link>
             ))}
           </div>

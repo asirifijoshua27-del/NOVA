@@ -792,6 +792,78 @@ No AI, no new provider, no live-cost-verification gate — plain CRUD, same shap
       leakage. Both test accounts and all data deleted afterward (confirmed `0` rows
       remain).
 
+## AI Research & PDF Studio (separate master brief, layered onto the Learning Studio)
+
+### Phase A — Research Project Dashboard & Creation — ✅ DONE
+
+A new, separate brief: a real research-and-document tool (web research with verifiable
+sources, AI academic writing with citations, a document editor, PDF/DOCX export, a quality
+checker). The brief itself asks for the same discipline already used throughout this
+session — inspect first, implement in explicit stages, verify before committing to a new
+provider. Phase A (the brief's own first stage) is project setup only: no AI call, no new
+provider, no cost — metadata + file storage, the same shape as everything else here.
+
+- [x] **Audited first**: web research/live search (the brief's biggest new capability)
+      needs an actual search mechanism — Gemini's own Google Search grounding tool, or a
+      separate search API — and is **explicitly flagged as unverified**, needing the same
+      live-cost-test discipline as every provider decision this session, before the next
+      stage (search/sources) is scoped for real. PDF generation needs a new library
+      (`pdf-lib`/`@react-pdf/renderer` — free, no cost question, just an engineering task
+      for a later stage). Neither blocks this phase.
+- [x] `/learning/research` (new) — project dashboard: list by status, "+ New project".
+- [x] `/learning/research/new` + `/learning/research/[id]` (new) — the creation/edit form
+      with every field from the brief (topic, assignment question, subject, academic
+      level, objectives, word/page count, formatting instructions, referencing style,
+      lecturer's instructions) — only a title or topic required, so "save as draft" works
+      with minimal input — plus supporting-material upload (stored as-is, not analyzed
+      yet), rename (via the form), duplicate, archive/unarchive, delete (with
+      confirmation, removing uploaded files' storage objects too).
+- [x] New tables `research_projects` + `research_documents` (the latter checks ownership
+      via a join to `research_projects`, same pattern `subjects` already uses for
+      `courses` — no denormalized `customer_id`) and a new private `research-documents`
+      bucket (same RLS shape as `student-documents`) — all additive, no changes to any
+      existing table.
+- [x] "AI Research & PDF Studio" added to the Learning Studio nav and Quick Actions; the
+      main dashboard gets a short teaser section (project count + up to 3 recent), same
+      convention as the My Documents/My Lectures sections.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; new routes appear as
+      partial-prerender (`◐`), consistent with the rest of `/learning/*`.
+- [x] **Live-tested** with two disposable accounts (created via the Supabase admin API,
+      deleted afterward — never through `/register`, to avoid the free-tier email-send
+      rate limit). `research_projects`/`research_documents`/the `research-documents`
+      bucket were confirmed present on the live project after the schema.sql re-run,
+      directly via a service-role query, before testing began.
+      - Created a project with only `topic`/`subject` filled, everything else blank —
+        title auto-filled from the topic, status defaulted to `draft` correctly.
+      - Edited it (set academic level, referencing style), saved, hard-reloaded, and
+        confirmed the values persisted.
+      - Uploaded a supporting file directly to storage (no API route for this — tested
+        via a signed-in Supabase client call matching the real client-side code path,
+        since the built-in browser can't drive a native file picker): both the bucket's
+        insert RLS policy and the `research_documents` row's ownership-via-project-join
+        RLS policy succeeded; the file rendered in the UI with a Remove control.
+      - Duplicated the project: the copy got every metadata field (confirmed directly
+        against the database after a stale browser read momentarily looked wrong) but
+        correctly **no** copied supporting materials — duplicate copies metadata only.
+      - Archived the duplicate, confirmed it moved from the active list into a separate
+        "Archived" section on the dashboard.
+      - Delete, confirmation path: clicking Delete with the browser's default
+        (auto-dismissed) `window.confirm` correctly aborted — no request fired, nothing
+        deleted. Delete, confirmed path: with `confirm` forced to return `true`, deleting
+        the duplicate (no uploaded file) cascaded the project row and its
+        `research_documents` rows correctly; deleting the original project (which *did*
+        have an uploaded file) additionally removed the file's storage object — verified
+        directly against the database and the storage bucket, not just the UI.
+      - Cross-account isolation: a second account's dashboard showed "No research
+        projects yet" (0 projects); a direct URL to the first account's project 404'd;
+        a direct table query from the second account's session returned an empty array
+        (RLS silently filters, no error leak); a direct storage download of the first
+        account's file from the second account's session was blocked
+        (`Object not found`).
+      - Both test accounts deleted afterward; confirmed `0` rows remain in
+        `research_projects` and `research_documents` for those ids (cascade via
+        `on delete cascade` from `auth.users`).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

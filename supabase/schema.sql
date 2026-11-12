@@ -1239,6 +1239,114 @@ create policy "Students can manage their own goals"
 create index if not exists idx_personal_goals_customer_id on public.personal_goals (customer_id);
 create index if not exists idx_personal_goals_course_id on public.personal_goals (course_id);
 
+-- 17.4 AI Research & PDF Studio (Phase A: project dashboard + creation) ----
+-- A separate master brief layered onto the Learning Studio: research project
+-- metadata + supporting-material storage only this phase — no AI search,
+-- writing, citations, or PDF export yet (those are later phases, each with
+-- their own cost/feasibility verification before being scoped, same
+-- discipline as every Learning Studio phase before this one).
+
+create table if not exists public.research_projects (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null,
+  topic text,
+  assignment_question text,
+  subject text,
+  academic_level text check (academic_level in
+    ('secondary_school', 'shs', 'diploma', 'undergraduate', 'postgraduate')),
+  objectives text,
+  required_word_count integer,
+  required_page_count integer,
+  formatting_instructions text,
+  referencing_style text check (referencing_style in ('APA', 'MLA', 'Harvard', 'IEEE')),
+  lecturer_instructions text,
+  status text not null default 'draft' check (status in ('draft', 'active', 'completed', 'archived')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.research_projects enable row level security;
+
+drop trigger if exists research_projects_set_updated_at on public.research_projects;
+create trigger research_projects_set_updated_at
+  before update on public.research_projects
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own research projects" on public.research_projects;
+create policy "Students can manage their own research projects"
+  on public.research_projects for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_research_projects_customer_id on public.research_projects (customer_id);
+
+create table if not exists public.research_documents (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.research_projects (id) on delete cascade,
+  file_name text not null,
+  storage_path text not null,
+  mime_type text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.research_documents enable row level security;
+
+-- No customer_id column here — ownership is checked via a join to
+-- research_projects, the same pattern "subjects" already uses for "courses".
+drop policy if exists "Students can manage documents of their own research projects" on public.research_documents;
+create policy "Students can manage documents of their own research projects"
+  on public.research_documents for all
+  using (
+    public.is_admin()
+    or exists (select 1 from public.research_projects rp where rp.id = project_id and rp.customer_id = auth.uid())
+  )
+  with check (
+    exists (select 1 from public.research_projects rp where rp.id = project_id and rp.customer_id = auth.uid())
+  );
+
+create index if not exists idx_research_documents_project_id on public.research_documents (project_id);
+
+-- Private bucket for uploaded supporting materials — stored as-is this
+-- phase, not parsed (document-based research analysis is Phase B/C work).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'research-documents', 'research-documents', false, 10485760,
+  array[
+    'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  ]
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Same path convention as student-documents: "<customer_id>/<filename>".
+drop policy if exists "Students can read their own research documents in storage" on storage.objects;
+create policy "Students can read their own research documents in storage"
+  on storage.objects for select
+  using (
+    bucket_id = 'research-documents'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
+drop policy if exists "Students can upload their own research documents to storage" on storage.objects;
+create policy "Students can upload their own research documents to storage"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'research-documents'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Students can delete their own research documents from storage" on storage.objects;
+create policy "Students can delete their own research documents from storage"
+  on storage.objects for delete
+  using (
+    bucket_id = 'research-documents'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
+  );
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

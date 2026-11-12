@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { href: "/learning/notes", label: "My Notes" },
   { href: "/learning/documents", label: "My Documents" },
   { href: "/learning/lectures", label: "My Lectures" },
+  { href: "/learning/research", label: "AI Research & PDF" },
   { href: "/learning/tutor", label: "AI Tutor" },
   { href: "/learning/planner", label: "Study Planner" },
   { href: "/learning/tasks", label: "Assignments" },

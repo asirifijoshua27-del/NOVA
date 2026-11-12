@@ -207,6 +207,15 @@ background removal.
   none of it costs credits either. See PROGRESS.md for the much larger brief this is
   Phase 1-5a of, and why the remaining phases (cross-document search, habits/budgeting,
   institutions, monetisation) are deliberately not started yet.
+- **AI Research & PDF Studio** (`/learning/research`): a separate module, also layered
+  onto the Learning Studio, for turning an assignment question into a researched, cited,
+  downloadable document. Phase A (live now): create a research project with the full set
+  of assignment details (topic, academic level, word/page count, referencing style,
+  lecturer's instructions, etc. — all optional except a title/topic), save it as a draft,
+  attach supporting files, and duplicate/archive/delete projects. No AI call yet — this
+  stage is project setup only. Research with verifiable web sources, AI-assisted writing
+  with citations, the document editor, and PDF/DOCX export are later stages, not started;
+  see PROGRESS.md for the full phase breakdown.
 
 ## What's not built yet (by design — see PROGRESS.md)
 

@@ -7,6 +7,7 @@ const ACTIONS = [
   { label: "Upload learning document", href: "/learning/documents", functional: true },
   { label: "Start lecture recording", href: "/learning/lectures", functional: true },
   { label: "Ask AI Tutor", href: "/learning/tutor", functional: true },
+  { label: "New research project", href: "/learning/research/new", functional: true },
   { label: "View study planner", href: "/learning/planner", functional: false },
 ] as const;
 
