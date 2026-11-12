@@ -864,6 +864,73 @@ provider, no cost — metadata + file storage, the same shape as everything else
         `research_projects` and `research_documents` for those ids (cascade via
         `on delete cascade` from `auth.users`).
 
+### Phase B — Research Search & Source Management — ✅ DONE
+
+Real web search for verifiable sources, saved to a research project.
+
+- [x] **Audited first, live-tested, and corrected a wrong assumption**: tried Gemini's own
+      Google Search grounding tool (`tools: [{ googleSearch: {} }]`) against the real
+      configured key — it 429'd with `RESOURCE_EXHAUSTED` on `gemini-3.1-flash-lite` (the
+      same model already free for plain text), while an identical call without the search
+      tool succeeded. Cross-checked against Google's own pricing page: Grounding with
+      Google Search is listed "Not available" on the free tier for the whole Gemini 3.x
+      family — paid-only, the same shape as the earlier image-generation discovery.
+- [x] Presented the real tradeoffs to the user (enable Gemini billing / separate search
+      API / manual source entry / defer) — **user chose a separate search API**, so Gemini
+      billing was never enabled.
+- [x] Evaluated free-tier search APIs and verified **Tavily** directly against
+      tavily.com/pricing: a standing (non-trial) free "Researcher" plan, 1,000 API
+      credits/month, **no credit card required** — the best fit for this app's existing
+      "zero cedis, no card" pattern. Confirmed the exact request/response shape directly
+      from Tavily's own API reference docs before writing any code.
+- [x] New table `research_sources` (ownership via a join to `research_projects`, same
+      pattern as `research_documents` — no denormalized `customer_id`), additive only, no
+      new storage bucket needed.
+- [x] `src/lib/webSearch.ts` (new) — `searchWeb(query)` calls Tavily's `/search` endpoint
+      with `search_depth: "basic"` (1 credit/call, vs. 2 for `"advanced"`, to make the free
+      1,000/month allowance last). Gemini is not involved in this phase at all — Tavily is
+      the sole source of truth for search results, so nothing here can be AI-invented.
+- [x] `/api/learning/research/[id]/search` (new) — authenticated, checks project
+      ownership, returns real results only; saving/removing a source is a direct client
+      Supabase insert/delete against `research_sources` (same convention as
+      `TasksManager`/`CoursesManager`), no extra route needed.
+- [x] `ResearchAssistant.tsx` (new) — search box + results (real clickable links, genuine
+      snippets, publish date) each with "Save as source"; a saved-sources list with
+      "Remove". Shows an honest "Web search isn't configured yet" notice instead of a
+      crash when `TAVILY_API_KEY` is unset — same pattern as `ComingSoonNotice`/
+      `SupabaseSetupNotice` elsewhere in this app.
+- [x] `.env.example` updated with a `TAVILY_API_KEY` block (what it unlocks, that it's
+      free and card-free, where to get it).
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; `/learning/research/[id]`
+      stays a partial-prerender route (`◐`), the new `/api/learning/research/[id]/search`
+      route appears as expected (`ƒ`).
+- [x] **Live-tested** with two disposable accounts (created via the Supabase admin API,
+      deleted afterward). Confirmed directly against the database that `research_sources`
+      existed on the live project before testing began.
+      - Searched "renewable energy adoption in West Africa 2025" — got 5 real results
+        from AP News, White & Case, Ember, and others, each with a real clickable URL,
+        genuine snippet text, and (where available) a real publish date. Verified the raw
+        Tavily response directly via the network inspector — nothing AI-generated
+        anywhere in this phase.
+      - Saved 2 results as sources; confirmed both persisted correctly in the database
+        with full metadata (`title`, `url`, `snippet`, `published_date`, `search_query`
+        for provenance) and rendered correctly after a hard page reload.
+      - Removed one saved source (via a direct DOM-level click after the browser pane's
+        coordinate-click proved unreliable while the pane was hidden — a browser-tooling
+        quirk, not an app bug); confirmed exactly one source remained in the database
+        afterward.
+      - Temporarily unset `TAVILY_API_KEY` (restarting the dev server to pick up the
+        change) and confirmed the "Web search isn't configured yet" notice rendered
+        correctly instead of crashing; restored the key and restarted again, confirmed
+        the real assistant came back.
+      - Cross-account isolation, checked at three layers: a second account's direct URL
+        to the first account's project 404'd at the page level; a direct table query
+        from the second account's session returned an empty array (RLS); a direct insert
+        attempt from the second account against the first account's project was rejected
+        by RLS ("new row violates row-level security policy").
+      - Both test accounts deleted afterward; confirmed `0` rows remain in
+        `research_projects` and `research_sources` for those ids.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

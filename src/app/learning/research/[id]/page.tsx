@@ -7,8 +7,15 @@ import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ResearchProjectForm from "@/components/ResearchProjectForm";
 import ResearchDocumentsManager from "@/components/ResearchDocumentsManager";
+import ResearchAssistant from "@/components/ResearchAssistant";
 import ResearchProjectActions from "@/components/ResearchProjectActions";
-import { RESEARCH_PROJECT_STATUS_COLORS, type ResearchDocument, type ResearchProject } from "@/lib/research";
+import { isWebSearchConfigured } from "@/lib/webSearch";
+import {
+  RESEARCH_PROJECT_STATUS_COLORS,
+  type ResearchDocument,
+  type ResearchProject,
+  type ResearchSource,
+} from "@/lib/research";
 
 export const metadata: Metadata = { title: "Research Project" };
 export const instant = false;
@@ -32,6 +39,13 @@ export default async function ResearchProjectDetailPage({ params }: { params: Pr
     .order("created_at", { ascending: false })
     .returns<ResearchDocument[]>();
 
+  const { data: sources } = await supabase
+    .from("research_sources")
+    .select("*")
+    .eq("project_id", id)
+    .order("created_at", { ascending: false })
+    .returns<ResearchSource[]>();
+
   return (
     <div className="mx-auto max-w-2xl">
       <Link href="/learning/research" className="text-sm text-brand-blue-400 hover:underline">← Your research projects</Link>
@@ -45,6 +59,11 @@ export default async function ResearchProjectDetailPage({ params }: { params: Pr
 
       <ResearchProjectForm project={project} />
       <ResearchDocumentsManager projectId={project.id} initialDocuments={documents ?? []} />
+      <ResearchAssistant
+        projectId={project.id}
+        isConfigured={isWebSearchConfigured()}
+        initialSources={sources ?? []}
+      />
       <ResearchProjectActions project={project} />
     </div>
   );

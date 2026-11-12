@@ -1347,6 +1347,40 @@ create policy "Students can delete their own research documents from storage"
     and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text)
   );
 
+-- 17.5 AI Research & PDF Studio (Phase B: research search + sources) --------
+-- Real web search via Tavily (not Gemini — Google Search grounding is
+-- confirmed paid-only on Gemini 3.x's free tier; Tavily's free tier needs no
+-- card). Sources are saved here only when the student explicitly chooses to
+-- save a real search result — nothing here is AI-written or AI-invented.
+
+create table if not exists public.research_sources (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.research_projects (id) on delete cascade,
+  title text not null,
+  url text not null,
+  snippet text,
+  published_date text,
+  search_query text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.research_sources enable row level security;
+
+-- No customer_id column here either — same join-to-research_projects
+-- ownership pattern as research_documents above.
+drop policy if exists "Students can manage sources of their own research projects" on public.research_sources;
+create policy "Students can manage sources of their own research projects"
+  on public.research_sources for all
+  using (
+    public.is_admin()
+    or exists (select 1 from public.research_projects rp where rp.id = project_id and rp.customer_id = auth.uid())
+  )
+  with check (
+    exists (select 1 from public.research_projects rp where rp.id = project_id and rp.customer_id = auth.uid())
+  );
+
+create index if not exists idx_research_sources_project_id on public.research_sources (project_id);
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

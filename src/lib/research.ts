@@ -55,3 +55,14 @@ export type ResearchDocument = {
   mime_type: string;
   created_at: string;
 };
+
+export type ResearchSource = {
+  id: string;
+  project_id: string;
+  title: string;
+  url: string;
+  snippet: string | null;
+  published_date: string | null;
+  search_query: string | null;
+  created_at: string;
+};
