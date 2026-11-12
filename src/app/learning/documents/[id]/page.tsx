@@ -6,6 +6,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import DocumentQA from "@/components/DocumentQA";
+import QuizGenerator from "@/components/QuizGenerator";
 import DocumentDeleteButton from "@/components/DocumentDeleteButton";
 import { DOCUMENT_STATUS_LABELS, type StudentDocument } from "@/lib/learning";
 
@@ -53,6 +54,7 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
             {doc.extracted_text}
           </div>
           <DocumentQA documentId={doc.id} />
+          {doc.extracted_text && <QuizGenerator sourceText={doc.extracted_text} />}
         </>
       )}
 

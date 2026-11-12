@@ -6,6 +6,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import LectureSummaryButton from "@/components/LectureSummaryButton";
+import QuizGenerator from "@/components/QuizGenerator";
 import LectureDeleteButton from "@/components/LectureDeleteButton";
 import { DOCUMENT_STATUS_LABELS, type LectureRecording } from "@/lib/learning";
 
@@ -62,6 +63,7 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
             {lecture.transcript}
           </div>
           <LectureSummaryButton lectureId={lecture.id} initialSummary={lecture.summary} />
+          {lecture.transcript && <QuizGenerator sourceText={lecture.transcript} />}
         </>
       )}
 

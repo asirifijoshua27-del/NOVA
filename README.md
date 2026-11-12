@@ -199,11 +199,14 @@ background removal.
   questions about that one document. **My Lectures**: record audio right in the browser
   or upload a file, get a real transcript and an on-demand AI summary. **AI Tutor**: a
   real conversational tutor that explains concepts and guides through homework-style
-  questions rather than just stating answers. All three use the same free Gemini key as
-  the rest of the app's AI features, confirmed live to need no billing (unlike AI
-  image/video generation), so none of them cost credits either. See PROGRESS.md for the
-  much larger brief this is Phase 1-4a of, and why the remaining phases (cross-document
-  search, quizzes/exam prep, institutions) are deliberately not started yet.
+  questions rather than just stating answers. A **"Generate quiz"** action on any note,
+  document, or lecture makes a short multiple-choice quiz from that text (and only that
+  text — grounded in what's actually there, nothing invented), taken right in the
+  browser. All of this uses the same free Gemini key as the rest of the app's AI
+  features, confirmed live to need no billing (unlike AI image/video generation), so
+  none of it costs credits either. See PROGRESS.md for the much larger brief this is
+  Phase 1-4b of, and why the remaining phases (cross-document search, institutions,
+  monetisation) are deliberately not started yet.
 
 ## What's not built yet (by design — see PROGRESS.md)
 

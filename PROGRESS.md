@@ -732,6 +732,34 @@ production since this app's own Phase 5 (the site-wide chat widget).
       passed clean the whole time, confirming the code itself was correct. Fixed by killing
       the stale process and starting a fresh dev server.
 
+### Phase 4b — Quiz Generation (exam prep) — ✅ DONE
+
+The deferred second half of the master brief's Phase 4 ("AI tutor, quizzes, exam prep").
+Same as 4a: no cost-verification needed — plain-text AI, already confirmed free.
+
+- [x] A "Generate quiz" action now appears on notes, documents, and lectures (wherever a
+      student already has text to study from) — `src/components/QuizGenerator.tsx`, posting
+      to a new generic `POST /api/learning/quiz` route that doesn't need to know which
+      table the text came from.
+- [x] `src/lib/quizGenerator.ts` (new, server-only) — asks the model for **structured**
+      JSON output (4-6 multiple-choice questions with 4 options and a correct index each),
+      grounded strictly in the provided text; parses the response defensively (strips
+      markdown fences, validates every question's shape) and throws a clear error on a
+      malformed response rather than passing garbage to the client.
+- [x] **Ephemeral by design**: quizzes are generated and taken entirely in the browser —
+      no new table, no persisted history or scores, no effect on course progress. Same
+      "don't build what isn't needed yet" call as Phase 4a's decision not to persist tutor
+      conversations. No database changes this phase.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean.
+- [x] **Live-tested** with a disposable account and a note containing entirely made-up
+      facts (a fictional planet "Zorvath" with specific moons/capital/currency): the
+      generated quiz tested only those invented facts — zero outside knowledge leaked in,
+      confirming the grounding actually works, not just that it claims to. Answered a
+      deliberate mix (2 right, 2 wrong) and confirmed the score ("2 / 4") and the
+      green/red per-answer highlighting were both exactly correct. Confirmed the route
+      rejects an unauthenticated request (401, via `curl`). Test account and note deleted
+      afterward (cascade).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

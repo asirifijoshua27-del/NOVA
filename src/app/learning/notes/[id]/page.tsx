@@ -6,6 +6,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import NoteForm from "@/components/NoteForm";
+import QuizGenerator from "@/components/QuizGenerator";
 import type { Course, StudentNote } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Edit Note" };
@@ -35,6 +36,7 @@ export default async function EditNotePage({ params }: { params: Promise<{ id: s
       <Link href="/learning/notes" className="text-sm text-brand-blue-400 hover:underline">← Your notes</Link>
       <h2 className="mt-4 text-2xl font-bold">{note.title}</h2>
       <NoteForm note={note} courses={courses ?? []} />
+      {note.body.trim() && <QuizGenerator sourceText={note.body} />}
     </div>
   );
 }
