@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { ResearchSource } from "@/lib/research";
@@ -14,6 +15,7 @@ export default function ResearchAssistant({
   isConfigured: boolean;
   initialSources: ResearchSource[];
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [sources, setSources] = useState(initialSources);
@@ -70,6 +72,10 @@ export default function ResearchAssistant({
     }
     setSources((prev) => [data, ...prev]);
     setSavingUrl(null);
+    // Keeps the sibling draft/bibliography section's own copy of this
+    // project's sources in sync — it's a separate client component with its
+    // own server-passed props, not subscribed to this component's state.
+    router.refresh();
   }
 
   async function handleRemove(source: ResearchSource) {
@@ -80,6 +86,23 @@ export default function ResearchAssistant({
       return;
     }
     setSources((prev) => prev.filter((s) => s.id !== source.id));
+    router.refresh();
+  }
+
+  async function handleAuthorBlur(source: ResearchSource, author: string) {
+    const trimmed = author.trim();
+    if (trimmed === (source.author ?? "")) return;
+    const supabase = createClient();
+    const { error: updateError } = await supabase
+      .from("research_sources")
+      .update({ author: trimmed || null })
+      .eq("id", source.id);
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setSources((prev) => prev.map((s) => (s.id === source.id ? { ...s, author: trimmed || null } : s)));
+    router.refresh();
   }
 
   if (!isConfigured) {
@@ -149,11 +172,18 @@ export default function ResearchAssistant({
         {sources.length === 0 && <p className="text-sm text-white/50">No sources saved yet.</p>}
         {sources.map((s) => (
           <div key={s.id} className="card-surface flex items-start justify-between gap-3 rounded-xl p-3 text-sm">
-            <div>
+            <div className="flex-1">
               <a href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-blue-300 hover:underline">
                 {s.title}
               </a>
               {s.snippet && <p className="mt-1 text-xs text-white/50">{s.snippet}</p>}
+              <input
+                defaultValue={s.author ?? ""}
+                onBlur={(e) => handleAuthorBlur(s, e.target.value)}
+                placeholder="Author (optional — for the citation, type only if you know it)"
+                aria-label={`Author of ${s.title}`}
+                className="mt-2 w-full max-w-xs rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs outline-none focus:border-brand-blue-400"
+              />
             </div>
             <button
               type="button"

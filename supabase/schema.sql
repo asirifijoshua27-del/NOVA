@@ -1381,6 +1381,15 @@ create policy "Students can manage sources of their own research projects"
 
 create index if not exists idx_research_sources_project_id on public.research_sources (project_id);
 
+-- 17.6 AI Research & PDF Studio (Phase C: AI writing + citations) -----------
+-- draft_content holds the single current draft (AI-written or hand-edited —
+-- no version history yet, matching this phase's deliberately simple scope).
+-- author is nullable and always student-entered, never auto-filled from a
+-- search result (Tavily doesn't reliably provide one) — citations omit the
+-- author rather than guess one when it's blank.
+alter table public.research_projects add column if not exists draft_content text;
+alter table public.research_sources add column if not exists author text;
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

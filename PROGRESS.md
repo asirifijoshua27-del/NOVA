@@ -931,6 +931,70 @@ Real web search for verifiable sources, saved to a research project.
       - Both test accounts deleted afterward; confirmed `0` rows remain in
         `research_projects` and `research_sources` for those ids.
 
+### Phase C — AI Research Writing & Citations — ✅ DONE
+
+AI-written drafts grounded only in the project's own details and its Phase B saved
+sources, with citations formatted deterministically rather than AI-written.
+
+- [x] **Design choice made for honesty, not just prompted for it**: the AI never writes
+      a citation detail itself — it cites a saved source only by the bracket number it was
+      given (e.g. `[1]`), and `src/lib/citations.ts` formats the real bibliography entry
+      from the source's actually-stored fields (`title`, `url`, `published_date` → year).
+      This removes the model's only opportunity to invent an author/year, rather than
+      just asking it not to.
+- [x] New `author` column on `research_sources` (nullable, always student-entered —
+      Tavily doesn't reliably provide one, so it's never auto-filled) and `draft_content`
+      on `research_projects` (single current draft, no version history yet) — both
+      additive.
+- [x] `src/lib/citations.ts` (new) — `formatCitation`/`formatBibliography`, simplified
+      best-effort APA/MLA/Harvard/IEEE templates built only from real stored fields;
+      omits author/year rather than guessing when unknown.
+- [x] `src/lib/researchWriting.ts` (new) — `draftResearchText()`: system prompt forbids
+      inventing facts/statistics beyond the given sources and project details, requires
+      saying so plainly when the given sources don't cover part of the assignment rather
+      than filling the gap, and forbids writing its own references section.
+- [x] `/api/learning/research/[id]/draft` (new) — authenticated, ownership-checked,
+      orders sources by `created_at` ascending (so `[n]` stays stable), saves the result
+      to `research_projects.draft_content` directly (same "AI call then update the row"
+      shape as the lecture-summary route).
+- [x] `ResearchDraftEditor.tsx` (new) — Generate/Regenerate (confirms before overwriting
+      non-empty text), a plain textarea for hand-editing + Save, and a References list
+      built from the same deterministic formatter — re-sorted to the same order the API
+      route used, so its numbering always matches the draft's `[n]` markers regardless of
+      what order its parent happened to pass sources in.
+      `ResearchAssistant.tsx` gained an optional inline "Author" field per saved source.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; the new
+      `/api/learning/research/[id]/draft` route appears as expected (`ƒ`).
+- [x] **Live-tested** with two disposable accounts (one project pre-seeded with two
+      realistic sources — one with a published date, one without, to exercise the "n.d."
+      path). Confirmed both new columns existed on the live project first.
+      - Generated a draft: the AI used `[1]`/`[2]` correctly, every claim traced back to
+        the actual source snippets with no invented statistics, and it honestly flagged
+        a real gap ("Further sources are needed on...") rather than filling it — exactly
+        the anti-hallucination behavior this phase was designed around. Confirmed
+        persistence in the database.
+      - **Found and fixed a real bug during testing**: editing a source's author (or
+        saving/removing one) in `ResearchAssistant` didn't update the sibling
+        `ResearchDraftEditor`'s own copy of the sources prop — two separate client
+        components each holding server-passed data, not subscribed to each other. Fixed
+        with `router.refresh()` after each of those three actions (the same pattern
+        `ResearchProjectForm.tsx` already uses), and confirmed live afterward that an
+        author edit now appears in the References list without a manual reload.
+      - Verified the References list renders correctly across all four styles (switched
+        `referencing_style` directly and reloaded — no new AI call needed, confirming the
+        formatting really is deterministic) — including the source with no author
+        (correctly omitted, never guessed) and no published date (correctly "n.d.").
+        **Found and fixed a cosmetic bug**: IEEE's format produced a double period
+        ("n.d..") when the year was unknown; fixed in `citations.ts`.
+      - Hand-edited the draft text directly and saved; confirmed persistence. Tested
+        Regenerate: the default-dismissed `window.confirm` correctly blocked the
+        overwrite (no request fired); with `confirm` forced to `true`, it correctly
+        overwrote the draft with fresh AI content.
+      - Confirmed the draft route rejects an unauthenticated request (401) and a
+        cross-account project id (404) — checked at both the page level and by a direct
+        authenticated `fetch` from the second account's own session.
+      - Both test accounts deleted afterward; confirmed `0` rows remain.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

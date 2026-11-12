@@ -43,6 +43,7 @@ export type ResearchProject = {
   referencing_style: ReferencingStyle | null;
   lecturer_instructions: string | null;
   status: ResearchProjectStatus;
+  draft_content: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -64,5 +65,6 @@ export type ResearchSource = {
   snippet: string | null;
   published_date: string | null;
   search_query: string | null;
+  author: string | null;
   created_at: string;
 };

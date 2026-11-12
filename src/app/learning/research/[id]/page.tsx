@@ -8,8 +8,10 @@ import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ResearchProjectForm from "@/components/ResearchProjectForm";
 import ResearchDocumentsManager from "@/components/ResearchDocumentsManager";
 import ResearchAssistant from "@/components/ResearchAssistant";
+import ResearchDraftEditor from "@/components/ResearchDraftEditor";
 import ResearchProjectActions from "@/components/ResearchProjectActions";
 import { isWebSearchConfigured } from "@/lib/webSearch";
+import { isResearchWritingConfigured } from "@/lib/researchWriting";
 import {
   RESEARCH_PROJECT_STATUS_COLORS,
   type ResearchDocument,
@@ -63,6 +65,11 @@ export default async function ResearchProjectDetailPage({ params }: { params: Pr
         projectId={project.id}
         isConfigured={isWebSearchConfigured()}
         initialSources={sources ?? []}
+      />
+      <ResearchDraftEditor
+        project={project}
+        sources={sources ?? []}
+        isConfigured={isResearchWritingConfigured()}
       />
       <ResearchProjectActions project={project} />
     </div>
