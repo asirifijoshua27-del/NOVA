@@ -84,6 +84,24 @@ export async function generateAssistText(task: AiTask, userInput: string): Promi
   return (response.text ?? "").trim();
 }
 
+// A multi-turn chat system prompt, not a one-shot AiTask — colocated here
+// rather than in SYSTEM_PROMPTS since it's used with generateChatReply, not
+// generateAssistText.
+export function buildTutorSystemPrompt(courseName: string | null): string {
+  return (
+    "You are a patient, encouraging AI tutor for a student using Nova Digital " +
+    "Studio's Learning Studio" +
+    (courseName ? ` (currently discussing their course "${courseName}")` : "") +
+    ". Explain concepts clearly, with examples. For a question that reads like a " +
+    "direct homework or exam question, don't just state the final answer — guide " +
+    "the student toward it with questions and hints, the way a good tutor would. " +
+    "For a plain conceptual question, answer it directly and clearly. You do NOT " +
+    "have access to this student's own notes, documents, or lecture recordings — " +
+    "never claim something is or isn't in their course materials; if asked, say " +
+    "you can only see the current conversation, not their uploaded materials."
+  );
+}
+
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
 export async function generateChatReply(systemPrompt: string, history: ChatMessage[]): Promise<string> {

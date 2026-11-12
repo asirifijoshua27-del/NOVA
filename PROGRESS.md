@@ -695,6 +695,43 @@ explicitly deferred to a future Phase 3b.
       for a second account. All test data and both test accounts deleted afterward
       (confirmed `0` rows remain).
 
+### Phase 4a — AI Tutor (conversational chat) — ✅ DONE
+
+Unlike Phases 2-3, this needed **no live cost-verification pass** — built entirely on
+plain-text AI (`generateChatReply`, `gemini-3.1-flash-lite`) already confirmed free and in
+production since this app's own Phase 5 (the site-wide chat widget).
+
+- [x] `/learning/tutor` (was a Coming Soon stub) is now a real, full-page conversational
+      tutor — `src/components/TutorChat.tsx`, mirroring the existing `ChatWidget.tsx`'s
+      message-list pattern. An optional course dropdown adds context to the system prompt;
+      the tutor is **not** grounded in the student's own notes/documents/lectures (that
+      needs Phase 2b's RAG infrastructure, not built yet) — it reasons from general
+      knowledge, same as the site-wide widget.
+- [x] `buildTutorSystemPrompt()` added to `src/lib/ai.ts` — a patient-tutor prompt that
+      explicitly guides rather than just states the answer for homework-style questions,
+      and is explicit that it cannot see the student's own materials.
+- [x] `POST /api/learning/tutor` (new) — authenticated (same `getAuthUser()` guard as every
+      other `/api/learning/*` route; unlike the public `/api/ai/chat`, no separate per-IP
+      rate limiter is needed since a login is already required).
+- [x] Conversation history is client-side only, per page load — not persisted — matching
+      the existing `ChatWidget`'s own behavior; avoids a new table and the privacy
+      questions around storing study conversations, deferred to a future phase if wanted.
+- [x] "Ask AI Tutor" Quick Action is now functional. No database changes this phase.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean.
+- [x] **Live-tested** with a disposable account: confirmed the route rejects an
+      unauthenticated request (401, via `curl`); asked a plain conceptual question
+      ("What is photosynthesis?") and got a clear, accurate explanation; asked a direct
+      homework-style question ("Solve for x: 2x + 6 = 14") and confirmed the tutor guided
+      with a Socratic question ("what operation cancels out the 6?") instead of just
+      stating "x = 4" — the core behavior this phase exists to get right. Test account
+      deleted afterward.
+- [x] **Found and fixed while testing, not a real bug**: the dev server's Turbopack module
+      cache went stale after `src/lib/ai.ts` gained a new export mid-session (a zombie
+      `next dev` process from earlier testing was still running on port 3000 under a
+      different PID than the one this session was tracking) — `tsc`/`npm run build` both
+      passed clean the whole time, confirming the code itself was correct. Fixed by killing
+      the stale process and starting a fresh dev server.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

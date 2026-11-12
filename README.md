@@ -193,14 +193,17 @@ background removal.
   division — courses (with real progress bars from linked assignments), subjects,
   notes, tasks/assignments, and a due-date calendar, all with full create/edit/delete,
   no AI or extra setup needed. A consistent nav covers 11 sections; anything not yet
-  built (lectures, AI tutor, study planner, personal goals) shows an honest "coming
-  soon" page instead of a dead button.
+  built (study planner, personal goals) shows an honest "coming soon" page instead of
+  a dead button.
   **My Documents**: upload a PDF or scanned image, get real AI text extraction, and ask
-  questions about that one document — uses the same free Gemini key as the rest of the
-  app's AI features, confirmed live to need no billing (unlike AI image/video
-  generation), so there's no credit cost either. See PROGRESS.md for the much larger
-  brief this is Phase 1-2a of, and why the later phases (lecture transcription,
-  cross-document search, AI tutoring, institutions) are deliberately not started yet.
+  questions about that one document. **My Lectures**: record audio right in the browser
+  or upload a file, get a real transcript and an on-demand AI summary. **AI Tutor**: a
+  real conversational tutor that explains concepts and guides through homework-style
+  questions rather than just stating answers. All three use the same free Gemini key as
+  the rest of the app's AI features, confirmed live to need no billing (unlike AI
+  image/video generation), so none of them cost credits either. See PROGRESS.md for the
+  much larger brief this is Phase 1-4a of, and why the remaining phases (cross-document
+  search, quizzes/exam prep, institutions) are deliberately not started yet.
 
 ## What's not built yet (by design — see PROGRESS.md)
 
