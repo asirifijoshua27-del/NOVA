@@ -1653,7 +1653,226 @@ create policy "Teachers can view their enrolled students' profiles"
     )
   );
 
--- 19. Promote your own account to admin ------------------------------------
+-- 19. Learning Studio Phase 6b: Institutions ---------------------------------
+-- Grouping multiple teachers/classes under one organization, with an
+-- institution-admin role — named `institution_memberships` back when §18 was
+-- written, before this phase was built. Every cross-table RLS check below
+-- goes through a SECURITY DEFINER function, never a raw subquery against a
+-- table whose own policies query back into this one — the exact rule 6a's
+-- "classes <-> class_enrollments" infinite-recursion bug was found to
+-- violate. institution_memberships' own policies never reference
+-- institutions, classes, or profiles at all, so nothing can cycle back
+-- through it.
+
+create table if not exists public.institutions (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  invite_code text not null unique,
+  created_by uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table public.institutions enable row level security;
+
+create table if not exists public.institution_memberships (
+  id uuid primary key default gen_random_uuid(),
+  institution_id uuid not null references public.institutions (id) on delete cascade,
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  role text not null check (role in ('admin', 'teacher')),
+  joined_at timestamptz not null default now(),
+  unique (institution_id, customer_id)
+);
+
+alter table public.institution_memberships enable row level security;
+
+create index if not exists idx_institution_memberships_institution_id on public.institution_memberships (institution_id);
+create index if not exists idx_institution_memberships_customer_id on public.institution_memberships (customer_id);
+
+create or replace function public.is_institution_admin(p_institution_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.institution_memberships
+    where institution_id = p_institution_id and customer_id = auth.uid() and role = 'admin'
+  );
+$$;
+
+create or replace function public.is_institution_member(p_institution_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.institution_memberships
+    where institution_id = p_institution_id and customer_id = auth.uid()
+  );
+$$;
+
+-- Atomic create: the institution row + the creator's own admin membership,
+-- both or neither. Generates its own invite code (retry-on-conflict loop,
+-- same alphabet as the client-side join-code generator in src/lib/classroom.ts)
+-- rather than taking one from the caller.
+create or replace function public.create_institution(p_name text)
+returns public.institutions
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_institution public.institutions;
+  v_code text;
+  v_chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_attempt int;
+  v_i int;
+begin
+  for v_attempt in 1..5 loop
+    v_code := '';
+    for v_i in 1..6 loop
+      v_code := v_code || substr(v_chars, (floor(random() * length(v_chars)) + 1)::int, 1);
+    end loop;
+
+    begin
+      insert into public.institutions (name, invite_code, created_by)
+      values (trim(p_name), v_code, auth.uid())
+      returning * into v_institution;
+      exit;
+    exception when unique_violation then
+      continue; -- invite_code collision — retry with a new one
+    end;
+  end loop;
+
+  if v_institution.id is null then
+    raise exception 'Could not generate a unique invite code — please try again.';
+  end if;
+
+  insert into public.institution_memberships (institution_id, customer_id, role)
+  values (v_institution.id, auth.uid(), 'admin');
+
+  return v_institution;
+end;
+$$;
+
+grant execute on function public.create_institution(text) to authenticated;
+
+-- Same "looks the code up internally, atomic lookup+insert" shape as
+-- join_class_by_code() in §18 — no raw INSERT policy needed on either table
+-- since every write goes through this function or create_institution() above.
+create or replace function public.join_institution_by_code(p_code text)
+returns public.institutions
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_institution public.institutions;
+begin
+  select * into v_institution from public.institutions where invite_code = upper(trim(p_code));
+  if not found then
+    raise exception 'No institution found with that code.';
+  end if;
+
+  insert into public.institution_memberships (institution_id, customer_id, role)
+  values (v_institution.id, auth.uid(), 'teacher')
+  on conflict (institution_id, customer_id) do nothing;
+
+  return v_institution;
+end;
+$$;
+
+grant execute on function public.join_institution_by_code(text) to authenticated;
+
+-- Deliberately returns an aggregate (teacher name + student COUNT), never
+-- raw enrollment rows or a roster — the institution admin oversees classes
+-- they don't personally teach, which stays narrower than 6a's own-class
+-- roster view. Bypasses classes/profiles/class_enrollments RLS internally
+-- as a SECURITY DEFINER read after checking admin status itself, so no new
+-- SELECT policy is needed on any of those three tables for this feature.
+create or replace function public.institution_class_summary(p_institution_id uuid)
+returns table (class_id uuid, class_name text, teacher_name text, student_count bigint)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+begin
+  if not public.is_institution_admin(p_institution_id) then
+    raise exception 'Not an admin of this institution.';
+  end if;
+
+  return query
+    select c.id, c.name, p.full_name, count(ce.id)
+    from public.classes c
+    join public.profiles p on p.id = c.teacher_id
+    left join public.class_enrollments ce on ce.class_id = c.id
+    where c.institution_id = p_institution_id
+    group by c.id, c.name, p.full_name
+    order by c.name;
+end;
+$$;
+
+grant execute on function public.institution_class_summary(uuid) to authenticated;
+
+drop policy if exists "Members can view their institution" on public.institutions;
+create policy "Members can view their institution"
+  on public.institutions for select
+  using (public.is_institution_member(id));
+
+drop policy if exists "Admins can delete their institution" on public.institutions;
+create policy "Admins can delete their institution"
+  on public.institutions for delete
+  using (public.is_institution_admin(id));
+
+drop policy if exists "Members can view their institution's memberships" on public.institution_memberships;
+create policy "Members can view their institution's memberships"
+  on public.institution_memberships for select
+  using (customer_id = auth.uid() or public.is_institution_admin(institution_id));
+
+-- An admin leaves by deleting the institution instead (cascades this row) —
+-- this covers a plain teacher member leaving on their own.
+drop policy if exists "Members can leave (non-admin)" on public.institution_memberships;
+create policy "Members can leave (non-admin)"
+  on public.institution_memberships for delete
+  using (customer_id = auth.uid() and role <> 'admin');
+
+alter table public.classes add column if not exists institution_id uuid
+  references public.institutions (id) on delete set null;
+
+-- Replaces the §18 policy of the same name — USING is unchanged, WITH CHECK
+-- gains one condition: a teacher can only tag a class with an institution
+-- they're actually a member of, checked via the function above, never a
+-- raw subquery.
+drop policy if exists "Teachers can manage their own classes" on public.classes;
+create policy "Teachers can manage their own classes"
+  on public.classes for all
+  using (auth.uid() = teacher_id or public.is_admin())
+  with check (
+    auth.uid() = teacher_id
+    and (institution_id is null or public.is_institution_member(institution_id))
+  );
+
+-- Additive SELECT policy on profiles (sits alongside the existing three
+-- without weakening any of them) — lets an institution admin read the
+-- full_name of members of institutions THEY admin, for the "Teachers in
+-- this institution" list. The direct subquery into institution_memberships
+-- here is safe: that table's own policies never query back into profiles,
+-- classes, or institutions, so this is a one-directional edge, not a cycle.
+drop policy if exists "Institution admins can view their members' profiles" on public.profiles;
+create policy "Institution admins can view their members' profiles"
+  on public.profiles for select
+  using (
+    exists (
+      select 1 from public.institution_memberships im
+      where im.customer_id = profiles.id and public.is_institution_admin(im.institution_id)
+    )
+  );
+
+-- 20. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

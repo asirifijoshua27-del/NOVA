@@ -1230,6 +1230,67 @@ sub-phases. No new provider, no AI — plain tables, RLS, and one new self-serve
       nothing else — confirming a teacher who is also enrolled as a student elsewhere
       still cannot see a roster they don't own.
 
+### Phase 6b — Institutions — ✅ DONE
+The other half of the brief's Phase 6: grouping multiple teachers/classes under one
+organization, with an institution-admin role — `institution_memberships`, the exact
+name §18 had already planned for this before 6a was even built. No new provider.
+
+- [x] **This phase's design was shaped directly by what went wrong in 6a**: every new
+      RLS policy was traced for recursion safety *before* writing it — no policy may
+      contain a raw subquery against a table whose own policies query back into this
+      one, the rule 6a's `classes <-> class_enrollments` infinite-recursion bug was
+      found to violate. Caught nothing new this time; the discipline worked and the
+      first schema re-run's recursion check (a plain `profiles` lookup) came back clean.
+- [x] `supabase/schema.sql` §19 — `institutions` (unique `invite_code`), 
+      `institution_memberships` (`role: admin|teacher`), `classes.institution_id`
+      (nullable, `on delete set null` — leaving/deleting an institution never deletes a
+      class, just unlinks it). Five new `SECURITY DEFINER` functions:
+      `is_institution_admin()`/`is_institution_member()` (the recursion-safe helpers
+      every policy below calls instead of a raw subquery), `create_institution()`
+      (atomic: institution row + the creator's own admin membership, generating its own
+      invite code in-function with a retry-on-conflict loop), `join_institution_by_code()`
+      (same atomic lookup+insert shape as 6a's `join_class_by_code()` — no raw INSERT
+      policy needed on either table since every write goes through one of these two
+      functions), and `institution_class_summary()` — deliberately returns an aggregate
+      (teacher name + student **count**), never raw roster rows, so the admin's oversight
+      of classes they don't personally teach stays narrower than 6a's own-class roster
+      view; this is also what makes "no roster drill-down" actually enforceable rather
+      than just a UI choice, since no SELECT policy granting that exists at all.
+- [x] `src/components/InstitutionManager.tsx` — create/join forms (self-serve, no
+      application step, same as becoming a teacher), admin view (invite code — shown
+      *only* to the admin, not every teacher member, a deliberate narrowing — "Teachers"
+      list, class summary table, delete), teacher view (institution name/role, "Leave").
+      `ClassesManager.tsx` extended with an optional institution `<select>` on the
+      create-class form and an institution badge on class cards.
+      `/learning/institution` + `LearningNav.tsx` entry.
+- [x] **Verified live** (2026-11-13) with three disposable accounts: created "Accra
+      Academy" (real generated invite code) as admin; a second account joined as a
+      teacher member and correctly saw no invite code and no admin controls; that
+      teacher created "Chemistry 201" tagged to the institution; a third account joined
+      that class as a student; back as the institution admin, the "Teachers" list and
+      the class summary table both showed correct, real data (teacher name, "1 student"
+      — the aggregate count genuinely reflected the join, not a static number); the
+      teacher left the institution and was removed from the members list; the admin
+      deleted the institution and a direct service-role query confirmed both the
+      institution and its membership rows were gone — and, confirming the `on delete set
+      null` FK behavior specifically (not just "something got deleted"), that Chemistry
+      201 **still existed**, with `institution_id` now `null` rather than the class
+      itself being destroyed.
+- [x] **Cross-account/cross-role RLS checks** (direct unfiltered queries/RPC calls, not
+      just the UI): an account with no membership anywhere saw zero rows against both
+      `institutions` and `institution_memberships`, and the admin-only
+      `institution_class_summary()` RPC correctly raised for it; a legitimate **teacher
+      member** of the institution (not its admin) got the exact same rejection calling
+      that same RPC for their own institution — confirming the oversight dashboard is
+      genuinely admin-only, not just hidden in the UI — and could see only their own one
+      membership row, never the institution's full member list; joining with a wrong
+      invite code failed cleanly with no information leak.
+- [x] **Recursion check specifically** (given 6a's history): confirmed directly via a
+      plain `profiles` select, both through a live page load (`getAuthUser()`, checked
+      against the dev server's own logs) and a direct RPC/table-existence check against
+      the database right after the schema re-run, that no "infinite recursion detected
+      in policy" error recurred — this phase's stricter function-only rule held.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

@@ -11,10 +11,12 @@ export default function ClassesManager({
   isTeacher,
   initialTeacherClasses,
   initialJoinedClasses,
+  institution,
 }: {
   isTeacher: boolean;
   initialTeacherClasses: SchoolClass[];
   initialJoinedClasses: SchoolClass[];
+  institution?: { id: string; name: string } | null;
 }) {
   const [teacherClasses, setTeacherClasses] = useState(initialTeacherClasses);
   const [joinedClasses, setJoinedClasses] = useState(initialJoinedClasses);
@@ -25,6 +27,7 @@ export default function ClassesManager({
 
   const [className, setClassName] = useState("");
   const [classDescription, setClassDescription] = useState("");
+  const [classInstitutionId, setClassInstitutionId] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -90,6 +93,7 @@ export default function ClassesManager({
           name: className.trim(),
           description: classDescription.trim() || null,
           join_code: generateJoinCode(),
+          institution_id: classInstitutionId || null,
         })
         .select("*")
         .single<SchoolClass>();
@@ -113,6 +117,7 @@ export default function ClassesManager({
     setTeacherClasses((prev) => [created!, ...prev]);
     setClassName("");
     setClassDescription("");
+    setClassInstitutionId("");
     setCreating(false);
   }
 
@@ -208,6 +213,17 @@ export default function ClassesManager({
             >
               {creating ? "Creating…" : "+ Create class"}
             </button>
+            {institution && (
+              <select
+                value={classInstitutionId}
+                onChange={(e) => setClassInstitutionId(e.target.value)}
+                aria-label="Institution (optional)"
+                className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400 sm:col-span-4"
+              >
+                <option value="">No institution</option>
+                <option value={institution.id}>{institution.name}</option>
+              </select>
+            )}
           </form>
           {createError && <p className="mt-2 text-sm text-red-400" role="alert">{createError}</p>}
 
@@ -220,6 +236,9 @@ export default function ClassesManager({
                   <div>
                     <Link href={`/learning/classes/${c.id}`} className="font-semibold hover:underline">{c.name}</Link>
                     {c.description && <p className="text-xs text-white/50">{c.description}</p>}
+                    {c.institution_id && institution && c.institution_id === institution.id && (
+                      <p className="text-xs text-brand-blue-400">{institution.name}</p>
+                    )}
                   </div>
                   <div className="flex items-center gap-3">
                     <button

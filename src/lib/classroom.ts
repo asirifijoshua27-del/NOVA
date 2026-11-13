@@ -10,6 +10,7 @@ export type SchoolClass = {
   name: string;
   description: string | null;
   join_code: string;
+  institution_id: string | null;
   created_at: string;
 };
 

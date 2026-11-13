@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ClassesManager from "@/components/ClassesManager";
 import type { SchoolClass } from "@/lib/classroom";
+import type { Institution, InstitutionMembership } from "@/lib/institution";
 
 export const metadata: Metadata = { title: "Classes" };
 export const instant = false;
@@ -30,6 +31,22 @@ export default async function ClassesPage() {
     .map((row) => row.classes as unknown as SchoolClass | null)
     .filter((c): c is SchoolClass => c !== null);
 
+  const { data: membership } = await supabase
+    .from("institution_memberships")
+    .select("institution_id")
+    .eq("customer_id", user.id)
+    .maybeSingle<InstitutionMembership>();
+
+  let institution: { id: string; name: string } | null = null;
+  if (membership) {
+    const { data: institutionRow } = await supabase
+      .from("institutions")
+      .select("id, name")
+      .eq("id", membership.institution_id)
+      .maybeSingle<Institution>();
+    institution = institutionRow;
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-bold">Classes</h1>
@@ -41,6 +58,7 @@ export default async function ClassesPage() {
         isTeacher={Boolean(teacherProfile)}
         initialTeacherClasses={teacherClasses ?? []}
         initialJoinedClasses={joinedClasses}
+        institution={institution}
       />
     </div>
   );
