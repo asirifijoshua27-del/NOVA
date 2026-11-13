@@ -1166,6 +1166,70 @@ habits, budgeting") entirely.
       access, including `habit_logs`'s join-based policy (the one genuinely new RLS shape
       this phase introduced, checked explicitly rather than assumed).
 
+### Phase 6a — Teacher Workspace (role + classes + join-by-code + roster) — ✅ DONE
+The largest remaining piece of the original Learning Studio brief's Phase 6 ("Teacher
+workspace + institutions"). Scoped to a real, usable foundation — any user can self-serve
+into a teacher role, run a class, and see who's enrolled — deferring institutions
+(grouping multiple teachers/classes) and assignments/grading to their own future
+sub-phases. No new provider, no AI — plain tables, RLS, and one new self-serve role.
+
+- [x] `supabase/schema.sql` §18 — `teacher_profiles` (1:1, self-serve, no admin gate —
+      becoming a teacher is a harmless capability toggle, not a security-sensitive one
+      like commerce admin), `classes` (`teacher_id`-owned, unique `join_code`),
+      `class_enrollments` (student-owned rows + ownership-via-join for the teacher side).
+      A new additive SELECT policy on `profiles` lets a teacher read `full_name` for
+      students enrolled in a class **they** teach only — scoped via a join, never a
+      blanket grant.
+- [x] **Caught and fixed a real design flaw before it ever reached a database**: the
+      originally-approved plan put a `using (true)` SELECT policy on `classes` so a
+      student could "look up a class by code" — but that would let *any* authenticated
+      caller list every class's join code directly via the API without ever being given
+      one, defeating the entire point of the code. Replaced with `join_class_by_code()`,
+      a `SECURITY DEFINER` Postgres function (same atomic "reads `auth.uid()` itself"
+      pattern as the credit-wallet functions in §15) that looks the class up internally
+      and enrolls the caller in one step — no permissive table-wide policy needed.
+- [x] **Found and fixed a second real bug live-testing this phase**: an "infinite
+      recursion detected in policy" error on every `profiles` lookup — `classes`' and
+      `class_enrollments`'s policies each queried the other table directly, so evaluating
+      one re-triggered the other's RLS, forever. The exact failure mode this schema's own
+      `is_admin()` comment already warned about (self-reference recursion on `profiles`),
+      just two tables apart instead of one. Fixed with two more `SECURITY DEFINER` helper
+      functions, `is_enrolled_in_class()` and `owns_class()`, each bypassing RLS for its
+      own internal lookup so evaluating it doesn't re-enter the other table's policies —
+      the same fix shape as `is_admin()`, applied a second time for a second table pair.
+      Needed **two** schema re-runs this phase (the fix itself, then this recursion fix)
+      before live testing could proceed — confirmed directly against the live database's
+      function list both times rather than trusting that a re-run had worked.
+- [x] `src/components/TeacherProfileToggle.tsx` — a "Become a teacher" button on
+      Settings (`/learning/profile`), no application/verification step.
+      `src/components/ClassesManager.tsx` — join-by-code (any user) + create/list/delete
+      classes with a copyable join code (teachers only). `src/components/RosterManager.tsx`
+      — the roster view, remove-a-student action; its own live student count (fixed a
+      stale-after-removal count bug found live-testing: the count was originally rendered
+      server-side by the parent page and never updated after a client-side removal — moved
+      it into the component that actually owns the live state).
+      `/learning/classes` + `/learning/classes/[id]` (roster, teacher-owned only, 404
+      otherwise). Wired into `LearningNav.tsx`, `QuickActions.tsx`, and a new dashboard
+      "Classes" section.
+- [x] **Verified live** (2026-11-13) with three disposable accounts (one teacher, two
+      students, created via the admin API): became a teacher, created "Biology 101" and
+      got a real generated join code; as a second account, joined using that code and
+      confirmed it appeared under "classes joined"; back as the teacher, confirmed the
+      roster showed the student (an honest "Unnamed student" fallback for a test account
+      with no `full_name` set — not a crash); removed the student and confirmed the
+      roster count and list both updated; joining with a wrong code failed cleanly
+      ("No class found with that code.") with no information leak about valid codes;
+      deleted the class and confirmed via a direct service-role query that both the class
+      row and its enrollment row were actually gone (cascade).
+- [x] **Cross-account/cross-role RLS checks** (the actual point of this phase, checked
+      directly via unfiltered queries, not just the page's own filters): a second,
+      unrelated teacher account saw zero rows against both `classes` and
+      `class_enrollments` before joining anything; a student account enrolled nowhere
+      saw zero classes; after that second teacher legitimately joined Biology 101 as a
+      *student* (via the code), it could see exactly its own one enrollment row and
+      nothing else — confirming a teacher who is also enrolled as a student elsewhere
+      still cannot see a roster they don't own.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

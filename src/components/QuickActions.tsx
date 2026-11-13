@@ -10,6 +10,7 @@ const ACTIONS = [
   { label: "New research project", href: "/learning/research/new", functional: true },
   { label: "Check off a habit", href: "/learning/habits", functional: true },
   { label: "Log a transaction", href: "/learning/budget", functional: true },
+  { label: "Join or create a class", href: "/learning/classes", functional: true },
   { label: "View study planner", href: "/learning/planner", functional: false },
 ] as const;
 

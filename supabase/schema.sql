@@ -1490,7 +1490,170 @@ create policy "Students can manage their own budget transactions"
 create index if not exists idx_budget_transactions_customer_id on public.budget_transactions (customer_id);
 create index if not exists idx_budget_transactions_category_id on public.budget_transactions (category_id);
 
--- 18. Promote your own account to admin ------------------------------------
+-- 18. Learning Studio Phase 6a: Teacher Workspace (role + classes + roster) --
+-- Deliberately NOT overloading profiles.role (the commerce admin/customer
+-- role) — a self-serve teacher_profiles row, same 1:1-extension shape as
+-- student_profiles, just without an admin carve-out (nothing sensitive).
+-- Institutions (grouping multiple teachers/classes) and assignments/grading
+-- are future sub-phases, not built here.
+
+create table if not exists public.teacher_profiles (
+  customer_id uuid primary key references public.profiles (id) on delete cascade,
+  bio text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.teacher_profiles enable row level security;
+
+drop policy if exists "Users can manage their own teacher profile" on public.teacher_profiles;
+create policy "Users can manage their own teacher profile"
+  on public.teacher_profiles for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create or replace function public.is_teacher()
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (select 1 from public.teacher_profiles where customer_id = auth.uid());
+$$;
+
+create table if not exists public.classes (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references public.profiles (id) on delete cascade,
+  name text not null,
+  description text,
+  join_code text not null unique,
+  created_at timestamptz not null default now()
+);
+
+alter table public.classes enable row level security;
+
+drop policy if exists "Teachers can manage their own classes" on public.classes;
+create policy "Teachers can manage their own classes"
+  on public.classes for all
+  using (auth.uid() = teacher_id or public.is_admin())
+  with check (auth.uid() = teacher_id);
+
+create index if not exists idx_classes_teacher_id on public.classes (teacher_id);
+
+create table if not exists public.class_enrollments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  enrolled_at timestamptz not null default now(),
+  unique (class_id, student_id)
+);
+
+alter table public.class_enrollments enable row level security;
+
+drop policy if exists "Students can manage their own enrollments" on public.class_enrollments;
+create policy "Students can manage their own enrollments"
+  on public.class_enrollments for all
+  using (auth.uid() = student_id or public.is_admin())
+  with check (auth.uid() = student_id);
+
+-- classes and class_enrollments each need to check a fact that lives in the
+-- OTHER table ("is this student enrolled" / "does this teacher own this
+-- class"). A plain EXISTS subquery against the other table re-triggers that
+-- table's own RLS policies, which check back against this one, forever —
+-- "infinite recursion detected in policy" (found live-testing this phase;
+-- the exact failure mode public.is_admin()'s own comment above already
+-- warns about for profiles' self-reference). SECURITY DEFINER breaks the
+-- cycle the same way is_admin() does: each function bypasses RLS for just
+-- its own internal lookup, so evaluating it doesn't re-enter the other
+-- table's policies.
+create or replace function public.is_enrolled_in_class(p_class_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.class_enrollments where class_id = p_class_id and student_id = auth.uid()
+  );
+$$;
+
+create or replace function public.owns_class(p_class_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.classes where id = p_class_id and teacher_id = auth.uid()
+  );
+$$;
+
+-- A select policy letting an enrolled student see the class(es) they've
+-- joined — deliberately NOT a blanket "select using (true)" (that would let
+-- any authenticated caller list every class's join_code via the API without
+-- ever being given a code, defeating the point of the code). Joining itself
+-- goes through join_class_by_code() below, a SECURITY DEFINER function in
+-- the same "reads auth.uid() itself, atomic lookup+insert" style as the
+-- credit-wallet functions in section 15 — it looks the class up by code
+-- internally (bypassing RLS for just that one lookup) rather than requiring
+-- a permissive table-wide policy.
+drop policy if exists "Enrolled students can view their classes" on public.classes;
+create policy "Enrolled students can view their classes"
+  on public.classes for select
+  using (public.is_enrolled_in_class(id));
+
+create or replace function public.join_class_by_code(p_code text)
+returns public.classes
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_class public.classes;
+begin
+  select * into v_class from public.classes where join_code = upper(trim(p_code));
+  if not found then
+    raise exception 'No class found with that code.';
+  end if;
+
+  insert into public.class_enrollments (class_id, student_id)
+  values (v_class.id, auth.uid())
+  on conflict (class_id, student_id) do nothing;
+
+  return v_class;
+end;
+$$;
+
+grant execute on function public.join_class_by_code(text) to authenticated;
+
+-- Ownership-via-join (same pattern as habit_logs against personal_habits),
+-- via owns_class() above to avoid re-triggering classes' own RLS policies.
+drop policy if exists "Teachers can manage their classes' enrollments" on public.class_enrollments;
+create policy "Teachers can manage their classes' enrollments"
+  on public.class_enrollments for all
+  using (public.owns_class(class_id));
+
+create index if not exists idx_class_enrollments_class_id on public.class_enrollments (class_id);
+create index if not exists idx_class_enrollments_student_id on public.class_enrollments (student_id);
+
+-- Additive SELECT policy on profiles (sits alongside "own profile" and
+-- "admin" without weakening either) — lets a teacher read the full_name of
+-- students enrolled in a class THEY teach, for the roster view. Never grants
+-- access to any other user's profile.
+drop policy if exists "Teachers can view their enrolled students' profiles" on public.profiles;
+create policy "Teachers can view their enrolled students' profiles"
+  on public.profiles for select
+  using (
+    exists (
+      select 1 from public.class_enrollments ce
+      join public.classes c on c.id = ce.class_id
+      where ce.student_id = profiles.id and c.teacher_id = auth.uid()
+    )
+  );
+
+-- 19. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

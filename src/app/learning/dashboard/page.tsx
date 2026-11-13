@@ -8,6 +8,7 @@ import QuickActions from "@/components/QuickActions";
 import { computeStreak, recentDates } from "@/lib/habits";
 import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type BudgetTransaction, type Course, type HabitLog, type LectureRecording, type PersonalGoal, type PersonalHabit, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
 import type { ResearchProject } from "@/lib/research";
+import type { SchoolClass } from "@/lib/classroom";
 
 const CURRENCY = "GH₵";
 
@@ -33,18 +34,33 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }, { data: researchResult }, { data: habits }, { data: monthTransactions }] =
-    await Promise.all([
-      supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
-      supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
-      supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
-      supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
-      supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
-      supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
-      supabase.from("research_projects").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).returns<ResearchProject[]>(),
-      supabase.from("personal_habits").select("*").eq("customer_id", user.id).eq("status", "active").order("created_at", { ascending: false }).returns<PersonalHabit[]>(),
-      supabase.from("budget_transactions").select("*").eq("customer_id", user.id).gte("occurred_on", firstOfMonthIso()).returns<BudgetTransaction[]>(),
-    ]);
+  const [
+    { data: courses },
+    { data: notes },
+    { data: tasks },
+    { data: documents },
+    { data: lectures },
+    { data: goals },
+    { data: researchResult },
+    { data: habits },
+    { data: monthTransactions },
+    { data: teacherProfile },
+    { data: teacherClasses },
+    { data: enrollments },
+  ] = await Promise.all([
+    supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
+    supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
+    supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
+    supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
+    supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
+    supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
+    supabase.from("research_projects").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).returns<ResearchProject[]>(),
+    supabase.from("personal_habits").select("*").eq("customer_id", user.id).eq("status", "active").order("created_at", { ascending: false }).returns<PersonalHabit[]>(),
+    supabase.from("budget_transactions").select("*").eq("customer_id", user.id).gte("occurred_on", firstOfMonthIso()).returns<BudgetTransaction[]>(),
+    supabase.from("teacher_profiles").select("customer_id").eq("customer_id", user.id).maybeSingle(),
+    supabase.from("classes").select("*").eq("teacher_id", user.id).returns<SchoolClass[]>(),
+    supabase.from("class_enrollments").select("id").eq("student_id", user.id),
+  ]);
 
   const allCourses = courses ?? [];
   const allNotes = notes ?? [];
@@ -54,6 +70,9 @@ export default async function LearningDashboardPage() {
   const activeGoals = (goals ?? []).filter((g) => g.status === "active");
   const researchProjects = researchResult ?? [];
   const activeHabits = habits ?? [];
+  const isTeacher = Boolean(teacherProfile);
+  const taughtClasses = teacherClasses ?? [];
+  const joinedClassCount = (enrollments ?? []).length;
 
   const habitIds = activeHabits.map((h) => h.id);
   const { data: habitLogs } =
@@ -329,6 +348,20 @@ export default async function LearningDashboardPage() {
             {CURRENCY}
             {monthNet.toFixed(2)}
           </span>
+        </div>
+      </section>
+
+      {/* Classes */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Classes</h2>
+          <Link href="/learning/classes" className="text-sm text-brand-blue-400 hover:underline">
+            Manage →
+          </Link>
+        </div>
+        <div className="mt-3 card-surface rounded-xl p-4 text-sm text-white/60">
+          {joinedClassCount} class{joinedClassCount === 1 ? "" : "es"} joined
+          {isTeacher && ` · ${taughtClasses.length} class${taughtClasses.length === 1 ? "" : "es"} taught`}
         </div>
       </section>
 
