@@ -5,8 +5,16 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import QuickActions from "@/components/QuickActions";
-import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type Course, type LectureRecording, type PersonalGoal, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
+import { computeStreak, recentDates } from "@/lib/habits";
+import { DOCUMENT_STATUS_LABELS, TASK_PRIORITY_COLORS, type BudgetTransaction, type Course, type HabitLog, type LectureRecording, type PersonalGoal, type PersonalHabit, type PersonalTask, type StudentDocument, type StudentNote } from "@/lib/learning";
 import type { ResearchProject } from "@/lib/research";
+
+const CURRENCY = "GH₵";
+
+function firstOfMonthIso() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+}
 
 export const metadata: Metadata = { title: "Overview" };
 export const instant = false;
@@ -25,15 +33,18 @@ export default async function LearningDashboardPage() {
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
-  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }, { data: researchResult }] = await Promise.all([
-    supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
-    supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
-    supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
-    supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
-    supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
-    supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
-    supabase.from("research_projects").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).returns<ResearchProject[]>(),
-  ]);
+  const [{ data: courses }, { data: notes }, { data: tasks }, { data: documents }, { data: lectures }, { data: goals }, { data: researchResult }, { data: habits }, { data: monthTransactions }] =
+    await Promise.all([
+      supabase.from("courses").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).returns<Course[]>(),
+      supabase.from("student_notes").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).limit(5).returns<StudentNote[]>(),
+      supabase.from("personal_tasks").select("*").eq("customer_id", user.id).returns<PersonalTask[]>(),
+      supabase.from("student_documents").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<StudentDocument[]>(),
+      supabase.from("lecture_recordings").select("*").eq("customer_id", user.id).order("created_at", { ascending: false }).limit(5).returns<LectureRecording[]>(),
+      supabase.from("personal_goals").select("*").eq("customer_id", user.id).order("target_date", { ascending: true, nullsFirst: false }).returns<PersonalGoal[]>(),
+      supabase.from("research_projects").select("*").eq("customer_id", user.id).order("updated_at", { ascending: false }).returns<ResearchProject[]>(),
+      supabase.from("personal_habits").select("*").eq("customer_id", user.id).eq("status", "active").order("created_at", { ascending: false }).returns<PersonalHabit[]>(),
+      supabase.from("budget_transactions").select("*").eq("customer_id", user.id).gte("occurred_on", firstOfMonthIso()).returns<BudgetTransaction[]>(),
+    ]);
 
   const allCourses = courses ?? [];
   const allNotes = notes ?? [];
@@ -42,6 +53,23 @@ export default async function LearningDashboardPage() {
   const allLectures = lectures ?? [];
   const activeGoals = (goals ?? []).filter((g) => g.status === "active");
   const researchProjects = researchResult ?? [];
+  const activeHabits = habits ?? [];
+
+  const habitIds = activeHabits.map((h) => h.id);
+  const { data: habitLogs } =
+    habitIds.length > 0
+      ? await supabase
+          .from("habit_logs")
+          .select("*")
+          .in("habit_id", habitIds)
+          .gte("log_date", recentDates(14)[0])
+          .returns<HabitLog[]>()
+      : { data: [] as HabitLog[] };
+  const logDatesFor = (habitId: string) => (habitLogs ?? []).filter((l) => l.habit_id === habitId).map((l) => l.log_date);
+
+  const monthIncome = (monthTransactions ?? []).filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+  const monthExpense = (monthTransactions ?? []).filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+  const monthNet = monthIncome - monthExpense;
 
   const courseName = (id: string | null) => allCourses.find((c) => c.id === id)?.name;
 
@@ -260,6 +288,48 @@ export default async function LearningDashboardPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Habits */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Habits</h2>
+          <Link href="/learning/habits" className="text-sm text-brand-blue-400 hover:underline">
+            {activeHabits.length} active →
+          </Link>
+        </div>
+        {activeHabits.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">No habits yet — add one to start building a streak.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {activeHabits.slice(0, 3).map((h) => {
+              const streak = computeStreak(logDatesFor(h.id));
+              return (
+                <Link key={h.id} href="/learning/habits" className="card-surface flex items-center justify-between gap-3 rounded-xl p-3 text-sm hover:border-brand-purple-400/40">
+                  <span>{h.title}</span>
+                  <span className="shrink-0 text-xs text-white/40">{streak > 0 ? `${streak}-day streak` : "No current streak"}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Budget */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Budget</h2>
+          <Link href="/learning/budget" className="text-sm text-brand-blue-400 hover:underline">
+            Manage →
+          </Link>
+        </div>
+        <div className="mt-3 card-surface flex items-center justify-between gap-3 rounded-xl p-4 text-sm">
+          <span className="text-white/60">This month&apos;s net</span>
+          <span className={`font-semibold ${monthNet >= 0 ? "text-green-300" : "text-red-300"}`}>
+            {CURRENCY}
+            {monthNet.toFixed(2)}
+          </span>
+        </div>
       </section>
 
       {/* AI Research & PDF Studio */}

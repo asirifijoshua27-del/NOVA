@@ -1390,6 +1390,106 @@ create index if not exists idx_research_sources_project_id on public.research_so
 alter table public.research_projects add column if not exists draft_content text;
 alter table public.research_sources add column if not exists author text;
 
+-- 17.7 Learning Studio Phase 5b: Habits & Budgeting --------------------------
+-- The two domains personal_goals (17.3) deliberately deferred — plain CRUD,
+-- no AI, no new provider. habit_logs is a child table keyed via habit_id
+-- (no denormalized customer_id), same ownership-via-join pattern already
+-- used by research_sources against research_projects.
+
+create table if not exists public.personal_habits (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null,
+  status text not null default 'active' check (status in ('active', 'archived')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.personal_habits enable row level security;
+
+drop trigger if exists personal_habits_set_updated_at on public.personal_habits;
+create trigger personal_habits_set_updated_at
+  before update on public.personal_habits
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "Students can manage their own habits" on public.personal_habits;
+create policy "Students can manage their own habits"
+  on public.personal_habits for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_personal_habits_customer_id on public.personal_habits (customer_id);
+
+create table if not exists public.habit_logs (
+  id uuid primary key default gen_random_uuid(),
+  habit_id uuid not null references public.personal_habits (id) on delete cascade,
+  log_date date not null,
+  created_at timestamptz not null default now(),
+  unique (habit_id, log_date)
+);
+
+alter table public.habit_logs enable row level security;
+
+drop policy if exists "Students can manage their own habit logs" on public.habit_logs;
+create policy "Students can manage their own habit logs"
+  on public.habit_logs for all
+  using (
+    exists (
+      select 1 from public.personal_habits h
+      where h.id = habit_logs.habit_id
+        and (h.customer_id = auth.uid() or public.is_admin())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.personal_habits h
+      where h.id = habit_logs.habit_id
+        and h.customer_id = auth.uid()
+    )
+  );
+
+create index if not exists idx_habit_logs_habit_id on public.habit_logs (habit_id);
+
+create table if not exists public.budget_categories (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  name text not null,
+  monthly_limit numeric(10, 2),
+  created_at timestamptz not null default now()
+);
+
+alter table public.budget_categories enable row level security;
+
+drop policy if exists "Students can manage their own budget categories" on public.budget_categories;
+create policy "Students can manage their own budget categories"
+  on public.budget_categories for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_budget_categories_customer_id on public.budget_categories (customer_id);
+
+create table if not exists public.budget_transactions (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  category_id uuid references public.budget_categories (id) on delete set null,
+  type text not null check (type in ('income', 'expense')),
+  amount numeric(10, 2) not null check (amount > 0),
+  description text,
+  occurred_on date not null default current_date,
+  created_at timestamptz not null default now()
+);
+
+alter table public.budget_transactions enable row level security;
+
+drop policy if exists "Students can manage their own budget transactions" on public.budget_transactions;
+create policy "Students can manage their own budget transactions"
+  on public.budget_transactions for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_budget_transactions_customer_id on public.budget_transactions (customer_id);
+create index if not exists idx_budget_transactions_category_id on public.budget_transactions (category_id);
+
 -- 18. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —

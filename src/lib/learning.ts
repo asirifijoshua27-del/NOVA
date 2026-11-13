@@ -123,6 +123,47 @@ export type PersonalGoal = {
   updated_at: string;
 };
 
+export const HABIT_STATUSES = ["active", "archived"] as const;
+export type HabitStatus = (typeof HABIT_STATUSES)[number];
+
+export type PersonalHabit = {
+  id: string;
+  customer_id: string;
+  title: string;
+  status: HabitStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HabitLog = {
+  id: string;
+  habit_id: string;
+  log_date: string;
+  created_at: string;
+};
+
+export type BudgetCategory = {
+  id: string;
+  customer_id: string;
+  name: string;
+  monthly_limit: number | null;
+  created_at: string;
+};
+
+export const TRANSACTION_TYPES = ["income", "expense"] as const;
+export type TransactionType = (typeof TRANSACTION_TYPES)[number];
+
+export type BudgetTransaction = {
+  id: string;
+  customer_id: string;
+  category_id: string | null;
+  type: TransactionType;
+  amount: number;
+  description: string | null;
+  occurred_on: string;
+  created_at: string;
+};
+
 export const LEARNING_LEVELS = [
   "Secondary school",
   "SHS",

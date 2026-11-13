@@ -15,6 +15,8 @@ const NAV_ITEMS = [
   { href: "/learning/tasks", label: "Assignments" },
   { href: "/learning/calendar", label: "Calendar" },
   { href: "/learning/goals", label: "Personal Goals" },
+  { href: "/learning/habits", label: "Habits" },
+  { href: "/learning/budget", label: "Budget" },
   { href: "/learning/profile", label: "Settings" },
 ] as const;
 

@@ -1119,6 +1119,53 @@ a research project into the AI Tutor with that project's context pre-loaded.
         "...to run a check") render correctly.
       - Both test accounts deleted afterward; confirmed `0` rows remain.
 
+### Phase 5b — Habits & Budgeting — ✅ DONE
+The two domains `personal_goals` (Phase 5a) deliberately deferred — plain CRUD, no AI,
+no new provider. Closes out the master brief's Phase 5 ("Calendar, assignments, goals,
+habits, budgeting") entirely.
+
+- [x] `supabase/schema.sql` §17.7 — 4 new tables: `personal_habits` + `habit_logs` (a
+      child table keyed via `habit_id`, no denormalized `customer_id` — ownership-via-join
+      RLS, the same pattern `research_sources` already used against `research_projects`),
+      `budget_categories` (optional `monthly_limit`), `budget_transactions`
+      (`type: income|expense`, `amount > 0` check, `occurred_on` date).
+- [x] `src/lib/habits.ts` — `computeStreak()` (pure, walks backward from today counting
+      consecutive logged dates — a streak only counts if today or yesterday is logged,
+      otherwise it's genuinely broken, not "about to resume") and `recentDates()`. Kept
+      out of the component so the streak logic isn't tied to render timing.
+- [x] `/learning/habits` (`HabitsManager.tsx`) — add a habit, a row of 14 clickable dots
+      (toggle a day's check-in — direct client insert/delete against `habit_logs`),
+      live streak count, archive/unarchive (preserves log history), delete (cascades to
+      logs via the FK).
+- [x] `/learning/budget` (`BudgetManager.tsx`) — categories with an optional monthly
+      limit, income/expense transaction log (amount/category/date/description), a
+      current-month summary (income/expense/net), and a per-category progress bar
+      (turns red past 100% of the limit). Scoped to the current calendar month only —
+      no rollover, no recurring transactions, no charts.
+- [x] Wired into `LearningNav.tsx`, `QuickActions.tsx` ("Check off a habit", "Log a
+      transaction"), and two new dashboard sections (active habit count + top 3 streaks;
+      this month's net) added to the existing `Promise.all` fetch.
+- [x] **Verified live** (2026-11-13) with two disposable Supabase accounts created via
+      the admin API: created a habit, checked off today + the two days before it,
+      confirmed a correct 3-day streak; unmarked yesterday and confirmed the streak
+      correctly dropped to 1 (a broken chain, not a crash); archived it (excluded from
+      the default view, reappeared under "Show archived"), deleted it, and confirmed via
+      a direct service-role query that both the habit row and its `habit_logs` rows were
+      actually gone from the database (cascade, not just removed from UI state). Created
+      a "Transport" category with a GH₵100 limit, logged a GH₵500 income and two expenses
+      against it (GH₵60, GH₵50) — summary showed Income GH₵500.00 / Expense GH₵110.00 /
+      Net GH₵390.00 (correct), and the category bar rendered red at 110% of the limit;
+      deleted one expense and confirmed the summary recalculated to GH₵440.00 net and the
+      bar returned to normal color under the limit. Confirmed the dashboard's new Habits
+      and Budget sections reflect the same real numbers.
+- [x] **Cross-account RLS check**: rather than relying on the page's own `.eq("customer_id",
+      ...)` filter, signed in as a second disposable account and ran **unfiltered**
+      queries directly against all four new tables (`budget_categories`,
+      `budget_transactions`, `personal_habits`, `habit_logs`) — every one returned zero
+      rows for the first account's seeded data, confirming RLS itself blocks cross-account
+      access, including `habit_logs`'s join-based policy (the one genuinely new RLS shape
+      this phase introduced, checked explicitly rather than assumed).
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made
