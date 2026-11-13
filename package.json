@@ -11,9 +11,11 @@
   "dependencies": {
     "@google/genai": "^3.0.0",
     "@imgly/background-removal": "^1.7.0",
+    "@react-pdf/renderer": "^4.9.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "docx": "^9.15.3",
+    "marked": "^18.1.2",
     "next": "16.4.5",
     "onnxruntime-web": "^1.21.0",
     "react": "19.3.0",

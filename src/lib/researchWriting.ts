@@ -42,7 +42,10 @@ const SYSTEM_PROMPT =
   "4. Write in a clear academic tone matching the stated academic level, and follow any " +
   "formatting or lecturer instructions given. " +
   "5. Do NOT write a references or bibliography section yourself — one is generated " +
-  "separately from the real saved sources. Output only the draft body text.";
+  "separately from the real saved sources. " +
+  "6. Structure the draft with Markdown headings (## Introduction, ## [a relevant body " +
+  "section], ## Conclusion, etc.) suited to the assignment, and use **bold** sparingly " +
+  "for genuinely key terms. Output only the draft body text.";
 
 function describeLength(project: ResearchProject): string {
   if (project.required_word_count) return `${project.required_word_count} words`;

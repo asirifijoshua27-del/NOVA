@@ -209,13 +209,18 @@ background removal.
   institutions, monetisation) are deliberately not started yet.
 - **AI Research & PDF Studio** (`/learning/research`): a separate module, also layered
   onto the Learning Studio, for turning an assignment question into a researched, cited,
-  downloadable document. Phase A (live now): create a research project with the full set
-  of assignment details (topic, academic level, word/page count, referencing style,
-  lecturer's instructions, etc. — all optional except a title/topic), save it as a draft,
-  attach supporting files, and duplicate/archive/delete projects. No AI call yet — this
-  stage is project setup only. Research with verifiable web sources, AI-assisted writing
-  with citations, the document editor, and PDF/DOCX export are later stages, not started;
-  see PROGRESS.md for the full phase breakdown.
+  downloadable document. Create a project with the full set of assignment details, attach
+  supporting files, and duplicate/archive/delete projects. A **research assistant**
+  searches the real web (via Tavily — Gemini's own search grounding turned out to be
+  paid-only, confirmed live before building) and lets a student save real, clickable
+  sources. An **AI writing assistant** drafts from the project's own details and those
+  saved sources only, citing each by a plain `[1]`/`[2]` marker — it never writes a
+  citation detail itself; the actual APA/MLA/Harvard/IEEE formatting is done by
+  deterministic code from the source's real stored fields, so nothing is ever invented. A
+  **Markdown editor with a live Preview tab** and genuine **PDF/DOCX export** (a real title
+  page, formatted body, and matching References section) round it out. A research quality
+  checker and the AI-Tutor "learning mode" tie-in are the remaining, not-yet-started
+  stages; see PROGRESS.md for the full phase breakdown.
 
 ## What's not built yet (by design — see PROGRESS.md)
 

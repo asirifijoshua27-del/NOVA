@@ -995,6 +995,66 @@ sources, with citations formatted deterministically rather than AI-written.
         authenticated `fetch` from the second account's own session.
       - Both test accounts deleted afterward; confirmed `0` rows remain.
 
+### Phase D — Document Editor & PDF/DOCX Export — ✅ DONE
+
+A Markdown-source editor with a live Preview tab, and genuine PDF/DOCX export with an
+academic title page and a deterministic References section.
+
+- [x] Verified library choices against their own current docs before writing code (not
+      guessed): `@react-pdf/renderer` (`renderToBuffer(<Document/>)` renders server-side
+      to a Node `Buffer`; standard fonts like `Times-Roman` need no registration) and
+      `marked` (`marked.lexer()`'s exact typed `Token` shapes for heading/paragraph/list/
+      strong/em, confirmed against its own source). Both are new npm dependencies, pinned
+      to versions confirmed ≥2 weeks old; `docx` (PDF/DOCX's sibling) was already a
+      dependency, reused from `cvBuilder.ts`'s exact pattern.
+- [x] **Design choices made for honesty/scope reasons**: the editor is Markdown-source
+      with a toggleable Preview, not a full WYSIWYG rich-text editor — a much smaller
+      dependency/UI surface for the same "live preview" requirement. PDF/DOCX are
+      generated fresh from the current `draft_content` on every download (no storage
+      bucket, no stale-export question) and use one fixed academic template rather than
+      trying to programmatically reinterpret the student's free-text
+      `formatting_instructions` (that field already guides the AI's *writing* in Phase C).
+- [x] `MarkdownPreview.tsx` (new) — a deliberately small supported subset (headings H1-H3,
+      paragraphs, bold/italic, bullet/numbered lists), built as real React elements from
+      `marked`'s structured tokens rather than `dangerouslySetInnerHTML` — no
+      sanitization step needed.
+- [x] `src/lib/researchExport.ts` (new) — `renderDraftToPdf`/`renderDraftToDocx`, both
+      walking the same `marked.lexer()` output as the live preview (so preview/PDF/DOCX
+      can never disagree about the draft's content), with a title page (title, student's
+      name from `profiles.full_name`, institution from `student_profiles
+      .institution_name` if set, subject, academic level, today's date) and a References
+      section built from the **same** `formatBibliography()` Phase C already uses on the
+      page — exports never invent a citation either.
+- [x] `/api/learning/research/[id]/export/{pdf,docx}` (new) — `GET`, authenticated,
+      ownership-checked, stream the generated file back with `Content-Disposition:
+      attachment` so they work as plain download links, no client-side fetch/blob needed.
+- [x] `ResearchDraftEditor.tsx` — added a Write/Preview toggle and the two download links,
+      disabled with an honest reason when there's no draft yet. **Also tracks unsaved
+      edits explicitly**: since the export routes always read the database's current
+      `draft_content`, not this component's in-memory state, an unsaved textarea edit now
+      shows "Save to include your latest edits in the download" next to the download
+      links rather than silently exporting stale text.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; the two new export routes
+      appear as expected (`ƒ`).
+- [x] **Live-tested** with two disposable accounts, one project pre-seeded with a real
+      Markdown draft (headings, bold, a bullet list) and two sources.
+      - Preview tab: confirmed `##` headings became real `<h2>` elements, `**bold**`
+        became `<strong>`, and the list became real `<li>` elements — checked by
+        inspecting the actual DOM, not just that the page didn't crash.
+      - Downloaded both files through a real authenticated session (the cookie-jar
+        technique), saved them to disk, and inspected their **actual rendered content**
+        (the PDF via direct text extraction, the DOCX via its own `word/document.xml`):
+        both had a correct 3-page/section structure — title page with the right name/
+        institution/subject/level/date, a body with correctly rendered headings/bold/
+        bullets and intact `[1]`/`[2]` markers, and a References section that matched the
+        on-page bibliography exactly, including the "n.d." source with no author.
+      - Confirmed the unsaved-changes warning appears on an edit and clears after Save.
+      - Confirmed the empty-draft state shows "Write or generate a draft first to
+        download it" instead of broken download links.
+      - Confirmed both export routes reject an unauthenticated request (401) and a
+        cross-account project id (404).
+      - Both test accounts deleted afterward; confirmed `0` rows remain.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made
