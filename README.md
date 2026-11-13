@@ -218,9 +218,14 @@ background removal.
   citation detail itself; the actual APA/MLA/Harvard/IEEE formatting is done by
   deterministic code from the source's real stored fields, so nothing is ever invented. A
   **Markdown editor with a live Preview tab** and genuine **PDF/DOCX export** (a real title
-  page, formatted body, and matching References section) round it out. A research quality
-  checker and the AI-Tutor "learning mode" tie-in are the remaining, not-yet-started
-  stages; see PROGRESS.md for the full phase breakdown.
+  page, formatted body, and matching References section) round it out. A **quality
+  checker** flags citation markers that don't match a real saved source, drafts well off
+  a target word count, and (via AI, as suggestions only — never a verdict) claims that
+  read as unsupported or a missing conclusion. A **"Discuss this with your AI Tutor"**
+  link pre-loads a project's topic into a tutor conversation — the tutor is there to help
+  the student understand the material, and explicitly redirects to the Research Studio's
+  own "Generate draft" feature if asked to write the paper instead. This completes all six
+  of the brief's planned stages (A-F); see PROGRESS.md for the full phase breakdown.
 
 ## What's not built yet (by design — see PROGRESS.md)
 

@@ -5,17 +5,38 @@ import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import TutorChat from "@/components/TutorChat";
 import type { Course } from "@/lib/learning";
+import type { ResearchProject } from "@/lib/research";
 
 export const metadata: Metadata = { title: "AI Tutor" };
 export const instant = false;
 
-export default async function TutorPage() {
+export default async function TutorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ researchProjectId?: string }>;
+}) {
   if (!isSupabaseConfigured()) return <SupabaseSetupNotice />;
 
   const user = await getAuthUser();
   if (!user) return <SupabaseSetupNotice />;
 
   const supabase = await createClient();
+  const { researchProjectId } = await searchParams;
+
+  // A stale/bad link shouldn't break the whole Tutor page — fall back to
+  // general chat silently rather than erroring.
+  let researchContext: { title: string; assignmentQuestion: string | null } | null = null;
+  if (researchProjectId) {
+    const { data: project } = await supabase
+      .from("research_projects")
+      .select("*")
+      .eq("id", researchProjectId)
+      .single<ResearchProject>();
+    if (project && project.customer_id === user.id) {
+      researchContext = { title: project.title, assignmentQuestion: project.assignment_question };
+    }
+  }
+
   const { data: courses } = await supabase
     .from("courses")
     .select("*")
@@ -33,7 +54,7 @@ export default async function TutorPage() {
         site-wide chat assistant does.
       </p>
 
-      <TutorChat courses={courses ?? []} />
+      <TutorChat courses={courses ?? []} researchContext={researchContext} />
     </div>
   );
 }

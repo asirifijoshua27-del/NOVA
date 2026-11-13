@@ -4,8 +4,15 @@ import { useState } from "react";
 import type { Course } from "@/lib/learning";
 
 type Message = { role: "user" | "assistant"; content: string };
+type ResearchContext = { title: string; assignmentQuestion: string | null };
 
-export default function TutorChat({ courses }: { courses: Course[] }) {
+export default function TutorChat({
+  courses,
+  researchContext = null,
+}: {
+  courses: Course[];
+  researchContext?: ResearchContext | null;
+}) {
   const [courseId, setCourseId] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: "Hi! What would you like to study or get help with today?" },
@@ -31,7 +38,11 @@ export default function TutorChat({ courses }: { courses: Course[] }) {
       const res = await fetch("/api/learning/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history: nextMessages.slice(-8), courseName }),
+        body: JSON.stringify({
+          message: text,
+          history: nextMessages.slice(-8),
+          ...(researchContext ? { researchContext } : { courseName }),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -48,7 +59,11 @@ export default function TutorChat({ courses }: { courses: Course[] }) {
 
   return (
     <div className="mt-6">
-      {courses.length > 0 && (
+      {researchContext ? (
+        <p className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm text-white/80">
+          Discussing: {researchContext.title}
+        </p>
+      ) : courses.length > 0 && (
         <select
           value={courseId}
           onChange={(e) => setCourseId(e.target.value)}

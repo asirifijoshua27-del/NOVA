@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatBibliography } from "@/lib/citations";
@@ -15,6 +16,7 @@ export default function ResearchDraftEditor({
   sources: ResearchSource[];
   isConfigured: boolean;
 }) {
+  const router = useRouter();
   const [draft, setDraft] = useState(project.draft_content ?? "");
   // Export routes always read draft_content fresh from the database, not
   // this component's in-memory state — tracked separately so an unsaved
@@ -44,6 +46,10 @@ export default function ResearchDraftEditor({
       }
       setDraft(data.draft);
       setLastSavedDraft(data.draft);
+      // Keeps the sibling quality-check section's own "has a draft?" prop in
+      // sync — a separate server-rendered component, same reasoning as the
+      // ResearchAssistant refresh in Phase C.
+      router.refresh();
     } catch {
       setError("Could not generate a draft. Please try again.");
     }
@@ -69,6 +75,7 @@ export default function ResearchDraftEditor({
     setLastSavedDraft(draft);
     setSavedMessage("Saved.");
     setSaving(false);
+    router.refresh();
   }
 
   // Same order the draft API route uses to number its [1] [2] [3] markers

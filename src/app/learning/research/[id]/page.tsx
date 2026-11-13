@@ -9,6 +9,7 @@ import ResearchProjectForm from "@/components/ResearchProjectForm";
 import ResearchDocumentsManager from "@/components/ResearchDocumentsManager";
 import ResearchAssistant from "@/components/ResearchAssistant";
 import ResearchDraftEditor from "@/components/ResearchDraftEditor";
+import ResearchQualityCheck from "@/components/ResearchQualityCheck";
 import ResearchProjectActions from "@/components/ResearchProjectActions";
 import { isWebSearchConfigured } from "@/lib/webSearch";
 import { isResearchWritingConfigured } from "@/lib/researchWriting";
@@ -71,6 +72,17 @@ export default async function ResearchProjectDetailPage({ params }: { params: Pr
         sources={sources ?? []}
         isConfigured={isResearchWritingConfigured()}
       />
+      <ResearchQualityCheck projectId={project.id} hasDraft={Boolean(project.draft_content?.trim())} />
+
+      <div className="mt-6">
+        <Link
+          href={`/learning/tutor?researchProjectId=${project.id}`}
+          className="inline-block rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+        >
+          Discuss this with your AI Tutor
+        </Link>
+      </div>
+
       <ResearchProjectActions project={project} />
     </div>
   );

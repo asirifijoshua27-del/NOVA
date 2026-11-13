@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
-import { buildTutorSystemPrompt, generateChatReply, isAiConfigured, type ChatMessage } from "@/lib/ai";
+import {
+  buildTutorSystemPrompt,
+  generateChatReply,
+  isAiConfigured,
+  type ChatMessage,
+  type TutorResearchContext,
+} from "@/lib/ai";
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY = 8;
@@ -27,6 +33,14 @@ export async function POST(request: NextRequest) {
   const message = String(body.message ?? "").trim();
   const historyInput = Array.isArray(body.history) ? body.history : [];
   const courseName = typeof body.courseName === "string" && body.courseName ? body.courseName : null;
+  const researchContextInput = body.researchContext as Record<string, unknown> | undefined;
+  const researchContext: TutorResearchContext | null =
+    researchContextInput && typeof researchContextInput.title === "string"
+      ? {
+          title: researchContextInput.title,
+          assignmentQuestion: typeof researchContextInput.assignmentQuestion === "string" ? researchContextInput.assignmentQuestion : null,
+        }
+      : null;
 
   if (!message) {
     return NextResponse.json({ error: "Type a question first." }, { status: 400 });
@@ -41,7 +55,7 @@ export async function POST(request: NextRequest) {
     .concat([{ role: "user", content: message }]);
 
   try {
-    const text = await generateChatReply(buildTutorSystemPrompt(courseName), history);
+    const text = await generateChatReply(buildTutorSystemPrompt(courseName, researchContext), history);
     if (!text) {
       return NextResponse.json({ error: "The tutor didn't return a reply. Please try again." }, { status: 502 });
     }

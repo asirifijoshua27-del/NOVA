@@ -1055,6 +1055,70 @@ academic title page and a deterministic References section.
         cross-account project id (404).
       - Both test accounts deleted afterward; confirmed `0` rows remain.
 
+### Phase E — Research Quality Checker & AI Tutor Tie-In — ✅ DONE
+
+The last two Phase A-F items: a quality checker for the draft, and an optional link from
+a research project into the AI Tutor with that project's context pre-loaded.
+
+- [x] **Design choice**: the quality checker splits into two kinds of checks, not one AI
+      call for everything. Citation-marker validity (does every `[n]` actually point at
+      a real saved source) and word-count-vs-target are **plain code**, not AI — a
+      definite right/wrong answer, so asking an LLM to count things correctly would be
+      strictly worse than just counting them (the same reasoning that put citation
+      *formatting* in `citations.ts` in Phase C). Only genuinely subjective checks
+      (claims that read as factual with no nearby `[n]`, overall structure) go to the AI,
+      explicitly framed as suggestions to review, never a verdict.
+- [x] `src/lib/researchQualityCheck.ts` (new) — `checkCitationMarkers`/`checkWordCount`
+      (pure functions) + `checkDraftSemantics` (AI, structured JSON output, same
+      defensive-parsing shape as `quizGenerator.ts`).
+- [x] `/api/learning/research/[id]/quality-check` (new) — runs the deterministic checks
+      always, the AI check when configured, merges and returns the list; ephemeral, not
+      persisted, same spirit as quiz generation.
+- [x] `ResearchQualityCheck.tsx` (new) — a button, results grouped by severity, "No
+      issues found" for a clean draft, disabled with an honest reason when there's no
+      draft yet. Wired into `[id]/page.tsx` after `ResearchDraftEditor`.
+- [x] **Found and fixed the same class of bug as Phase C**: `ResearchDraftEditor`
+      generating/saving a draft didn't refresh `ResearchQualityCheck`'s own
+      server-passed "has a draft?" prop — fixed with `router.refresh()` after both
+      actions, the same pattern already used for the Phase C author-field fix.
+- [x] **AI Tutor tie-in, kept small on purpose**: no persisted "mode" toggle — just a
+      "Discuss this with your AI Tutor" link to `/learning/tutor?researchProjectId=<id>`.
+      `buildTutorSystemPrompt` (`src/lib/ai.ts`) gained an optional `researchContext`
+      parameter (mutually exclusive with `courseName`) that adds the project's
+      title/assignment question **and an explicit guardrail**: the tutor is there to
+      help the student understand their topic, not write their draft — if asked to
+      write/draft/polish the paper, it must redirect them to the Research Studio's own
+      "Generate draft" feature instead. This protects Phase C's citation discipline: the
+      tutor has general knowledge and isn't grounded in the project's real sources the
+      way the research writer is, so it must never become a way around that.
+      `/api/learning/tutor`, `/learning/tutor/page.tsx` (reads `researchProjectId` from
+      `searchParams`, silently falls back to general chat if missing/not owned — a stale
+      link shouldn't break the page), and `TutorChat.tsx` (a fixed "Discussing: {title}"
+      label in place of the course dropdown) all updated to carry this through.
+- [x] `npx tsc --noEmit` and `npm run build` both pass clean; the new
+      `/api/learning/research/[id]/quality-check` route appears as expected (`ƒ`).
+- [x] **Live-tested** with two disposable accounts and three projects (one with a
+      deliberately broken `[9]` citation marker and a too-short draft, one genuinely
+      under-cited to confirm the AI check catches real gaps, one fully-cited to confirm
+      the clean "No issues found" path).
+      - Citation check correctly flagged `[9]` against only 1 saved source; word-count
+        check correctly flagged a 10-word draft against a 500-word target; the AI check
+        independently also caught the same broken reference plus a missing conclusion.
+      - The "clean" test draft actually had two genuinely under-cited sentences the AI
+        correctly caught — confirming the semantic check works, not just that it runs.
+        A second, fully-cited draft correctly produced "No issues found."
+      - Tutor tie-in: the "Discussing: {title}" label replaced the course dropdown;
+        asking "what is my assignment question?" correctly reflected the real project
+        title and assignment question back; asking the tutor to "write the full
+        research paper" correctly declined and redirected to the Research Studio's own
+        "Generate draft" feature — confirming the ghostwriting guardrail holds.
+      - Confirmed the quality-check route rejects an unauthenticated request (401) and a
+        cross-account project id (404); confirmed a cross-account `researchProjectId` on
+        the Tutor page is silently ignored rather than erroring.
+      - Confirmed both empty-draft disabled states ("...to download it" /
+        "...to run a check") render correctly.
+      - Both test accounts deleted afterward; confirmed `0` rows remain.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made
