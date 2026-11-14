@@ -173,13 +173,18 @@ export default function ClassesManager({
                   <p className="font-semibold">{c.name}</p>
                   {c.description && <p className="text-xs text-white/50">{c.description}</p>}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleLeave(c.id)}
-                  className="text-xs font-semibold text-red-400 hover:underline"
-                >
-                  Leave
-                </button>
+                <div className="flex items-center gap-3">
+                  <Link href={`/learning/classes/${c.id}/assignments`} className="text-xs font-semibold text-brand-blue-400 hover:underline">
+                    Assignments
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleLeave(c.id)}
+                    className="text-xs font-semibold text-red-400 hover:underline"
+                  >
+                    Leave
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -251,6 +256,9 @@ export default function ClassesManager({
                     </button>
                     <Link href={`/learning/classes/${c.id}`} className="text-xs font-semibold text-brand-blue-400 hover:underline">
                       Roster
+                    </Link>
+                    <Link href={`/learning/classes/${c.id}/assignments`} className="text-xs font-semibold text-brand-blue-400 hover:underline">
+                      Assignments
                     </Link>
                     <button
                       type="button"

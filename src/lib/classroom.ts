@@ -21,6 +21,29 @@ export type ClassEnrollment = {
   enrolled_at: string;
 };
 
+export type ClassAssignment = {
+  id: string;
+  class_id: string;
+  title: string;
+  description: string | null;
+  due_date: string | null;
+  points: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AssignmentSubmission = {
+  id: string;
+  assignment_id: string;
+  student_id: string;
+  content: string;
+  grade: number | null;
+  feedback: string | null;
+  submitted_at: string;
+  graded_at: string | null;
+  updated_at: string;
+};
+
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I — easy to read aloud
 
 // A shareable classroom code, not a security token — collisions are rare

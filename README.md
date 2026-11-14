@@ -207,16 +207,20 @@ background removal.
   text — grounded in what's actually there, nothing invented), taken right in the
   browser. **Classes**: self-serve into a teacher role (no application step), create a
   class and get a real join code to share, see a roster of who's enrolled; any student
-  can join a class with a code. **Institution**: group classes under one organization —
+  can join a class with a code. Each class has **Assignments**: a teacher posts one
+  (title, due date, points), a student submits plain text, and the teacher grades it
+  with a score and written feedback — once graded, the submission locks (a real
+  database rule, not just a disabled button) so the grade always matches what was
+  actually turned in. **Institution**: group classes under one organization —
   create one to become its admin (a real invite code to share) or join one as a teacher;
   the admin gets a read-only oversight dashboard (each class, its teacher, a student
   count) without ever seeing individual student names, a deliberately narrower scope
   than a teacher's own roster. All of this uses the same free Gemini key as the rest of
-  the app's AI features (where AI is involved at all — Classes/Institution need none),
-  confirmed live to need no billing (unlike AI image/video generation), so none of it
-  costs credits either. See PROGRESS.md for the much larger brief this is Phase 1-6b of,
-  and why the remaining phases (cross-document search, assignments/grading,
-  monetisation) are deliberately not started yet.
+  the app's AI features (where AI is involved at all — Classes/Assignments/Institution
+  need none), confirmed live to need no billing (unlike AI image/video generation), so
+  none of it costs credits either. See PROGRESS.md for the much larger brief this is
+  Phase 1-6c of, and why the remaining phases (cross-document search, monetisation) are
+  deliberately not started yet.
 - **AI Research & PDF Studio** (`/learning/research`): a separate module, also layered
   onto the Learning Studio, for turning an assignment question into a researched, cited,
   downloadable document. Create a project with the full set of assignment details, attach

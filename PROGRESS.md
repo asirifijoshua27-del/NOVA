@@ -1291,6 +1291,58 @@ name §18 had already planned for this before 6a was even built. No new provider
       the database right after the schema re-run, that no "infinite recursion detected
       in policy" error recurred — this phase's stricter function-only rule held.
 
+### Phase 6c — Assignments & Grading — ✅ DONE
+The content layer both 6a and 6b explicitly deferred: a teacher posts an assignment to
+a class, students submit text, the teacher grades it. No new provider — plain tables +
+RLS, text-only submissions (no file upload this pass).
+
+- [x] **Reused 6a's existing infrastructure rather than inventing new cross-table
+      logic**: every new policy calls `public.owns_class()` or
+      `public.is_enrolled_in_class()` (both already proven recursion-safe in
+      production) through one small new lookup, `assignment_class_id()` — the
+      dependency chain (`assignment_submissions` → `class_assignments` →
+      `classes`/`class_enrollments`, each hop through a bypassing function) is strictly
+      one-directional, so this phase needed no new recursion audit the way 6a and 6b
+      did, and none occurred.
+- [x] `supabase/schema.sql` §20 — `class_assignments` (title/description/due date/
+      points, teacher-owned via `owns_class()`, student-readable via
+      `is_enrolled_in_class()`) and `assignment_submissions` (`content`, `grade`,
+      `feedback`, `graded_at`). **Grading locks the submission**: per-action policies
+      (not one blanket rule) mean a student can edit/withdraw their own submission only
+      while `graded_at is null` — a real database-enforced rule, not just a hidden UI
+      control.
+- [x] `src/components/AssignmentsManager.tsx` (teacher: create + list with a live
+      "X of Y submitted" count), `StudentAssignments.tsx` (student: submit/edit/
+      withdraw while ungraded, grade + feedback shown read-only once graded),
+      `GradingManager.tsx` (teacher: full roster with each student's submission or
+      "Not submitted yet", grade + feedback form). New routes
+      `/learning/classes/[id]/assignments` (renders one of the two views depending on
+      whether the caller teaches or is enrolled in the class) and
+      `/learning/classes/[id]/assignments/[assignmentId]` (grading, teacher-only, 404
+      otherwise). Linked from both the roster page and `ClassesManager`'s class cards
+      (teacher and student sides alike).
+- [x] **Verified live** (2026-11-13) with the same teacher/student accounts from 6a/6b:
+      created "Titration Lab Report" (10 pts) on Chemistry 201; the student submitted
+      real text; the teacher's list correctly updated to "1 of 1 submitted"; the
+      grading page showed the actual submission content; graded it (8.5/10 + written
+      feedback); the student's view immediately reflected the real grade and feedback
+      and the submission field was now locked (no edit/withdraw controls at all, not
+      just disabled ones).
+- [x] **Confirmed the grading lock is a real database rule, not a UI illusion**: with
+      the browser pane's UI unavailable mid-session, ran the exact same operations
+      directly through the Supabase client as the signed-in student — attempting to
+      self-grade (`update grade`) and attempting to edit the graded submission's
+      `content` both silently affected **zero rows** under RLS (not an error — the
+      `UPDATE`'s own `USING` clause requiring `graded_at is null` excluded the row
+      entirely), and a direct service-role read afterward confirmed the grade and
+      content were genuinely unchanged. A second, ungraded assignment's full lifecycle
+      (submit → edit → withdraw) was confirmed to succeed cleanly the same way,
+      proving the lock is specific to `graded_at`, not a blanket block on self-service.
+- [x] **Cross-account checks**: an unrelated teacher (not Chemistry 201's owner) saw
+      zero rows against both the assignment and the submission via direct unfiltered
+      queries — the content layer inherits the same isolation 6a's roster already had,
+      with no new gaps introduced.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

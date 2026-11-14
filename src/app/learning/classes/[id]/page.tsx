@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
@@ -45,6 +46,9 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ id
           {schoolClass.join_code}
         </span>
       </p>
+      <Link href={`/learning/classes/${schoolClass.id}/assignments`} className="mt-3 inline-block text-sm text-brand-blue-400 hover:underline">
+        Assignments →
+      </Link>
       <div className="mt-8">
         <RosterManager classId={schoolClass.id} initialRoster={roster} />
       </div>

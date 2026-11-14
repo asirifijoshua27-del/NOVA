@@ -1872,7 +1872,110 @@ create policy "Institution admins can view their members' profiles"
     )
   );
 
--- 20. Promote your own account to admin ------------------------------------
+-- 20. Learning Studio Phase 6c: Assignments & Grading -----------------------
+-- Reuses 6a's is_enrolled_in_class()/owns_class() directly — the only new
+-- function is a one-hop lookup from a submission to its class. The
+-- dependency chain (assignment_submissions -> class_assignments ->
+-- classes/class_enrollments, each hop through a bypassing function) is
+-- strictly one-directional, so this needs no new recursion audit.
+
+create table if not exists public.class_assignments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null,
+  description text,
+  due_date date,
+  points numeric(6, 2),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.class_assignments enable row level security;
+
+drop trigger if exists class_assignments_set_updated_at on public.class_assignments;
+create trigger class_assignments_set_updated_at
+  before update on public.class_assignments
+  for each row execute function public.set_updated_at();
+
+create index if not exists idx_class_assignments_class_id on public.class_assignments (class_id);
+
+create table if not exists public.assignment_submissions (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.class_assignments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  content text not null,
+  grade numeric(6, 2),
+  feedback text,
+  submitted_at timestamptz not null default now(),
+  graded_at timestamptz,
+  updated_at timestamptz not null default now(),
+  unique (assignment_id, student_id)
+);
+
+alter table public.assignment_submissions enable row level security;
+
+drop trigger if exists assignment_submissions_set_updated_at on public.assignment_submissions;
+create trigger assignment_submissions_set_updated_at
+  before update on public.assignment_submissions
+  for each row execute function public.set_updated_at();
+
+create index if not exists idx_assignment_submissions_assignment_id on public.assignment_submissions (assignment_id);
+
+create or replace function public.assignment_class_id(p_assignment_id uuid)
+returns uuid
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select class_id from public.class_assignments where id = p_assignment_id;
+$$;
+
+-- class_assignments: the owning teacher has full control; any enrolled
+-- student can read. Both calls reuse 6a's existing functions directly.
+drop policy if exists "Teachers manage their class assignments" on public.class_assignments;
+create policy "Teachers manage their class assignments"
+  on public.class_assignments for all
+  using (public.owns_class(class_id))
+  with check (public.owns_class(class_id));
+
+drop policy if exists "Enrolled students can view class assignments" on public.class_assignments;
+create policy "Enrolled students can view class assignments"
+  on public.class_assignments for select
+  using (public.is_enrolled_in_class(class_id));
+
+-- assignment_submissions: split per-action so "locked after grading" is a
+-- real rule, not just a UI choice.
+drop policy if exists "Students can submit their own work" on public.assignment_submissions;
+create policy "Students can submit their own work"
+  on public.assignment_submissions for insert
+  with check (
+    student_id = auth.uid() and public.is_enrolled_in_class(public.assignment_class_id(assignment_id))
+  );
+
+drop policy if exists "Students can view their own submissions" on public.assignment_submissions;
+create policy "Students can view their own submissions"
+  on public.assignment_submissions for select
+  using (student_id = auth.uid());
+
+drop policy if exists "Students can edit their own ungraded submission" on public.assignment_submissions;
+create policy "Students can edit their own ungraded submission"
+  on public.assignment_submissions for update
+  using (student_id = auth.uid() and graded_at is null)
+  with check (student_id = auth.uid());
+
+drop policy if exists "Students can withdraw their own ungraded submission" on public.assignment_submissions;
+create policy "Students can withdraw their own ungraded submission"
+  on public.assignment_submissions for delete
+  using (student_id = auth.uid() and graded_at is null);
+
+drop policy if exists "Teachers can view and grade submissions to their assignments" on public.assignment_submissions;
+create policy "Teachers can view and grade submissions to their assignments"
+  on public.assignment_submissions for all
+  using (public.owns_class(public.assignment_class_id(assignment_id)))
+  with check (public.owns_class(public.assignment_class_id(assignment_id)));
+
+-- 21. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.
