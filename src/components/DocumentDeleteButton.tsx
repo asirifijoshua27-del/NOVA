@@ -30,6 +30,7 @@ export default function DocumentDeleteButton({
       setError(deleteError.message);
       return;
     }
+    await supabase.from("content_chunks").delete().eq("source_type", "document").eq("source_id", documentId);
     router.push("/learning/documents");
     router.refresh();
   }

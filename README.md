@@ -202,7 +202,10 @@ background removal.
   questions about that one document. **My Lectures**: record audio right in the browser
   or upload a file, get a real transcript and an on-demand AI summary. **AI Tutor**: a
   real conversational tutor that explains concepts and guides through homework-style
-  questions rather than just stating answers. A **"Generate quiz"** action on any note,
+  questions rather than just stating answers — with a **"Search my materials"** option
+  that embeds every document, note, and lecture transcript (pgvector) so the tutor can
+  search across *all* of them at once, citing which one an answer came from, and saying
+  so honestly when nothing relevant is found rather than guessing. A **"Generate quiz"** action on any note,
   document, or lecture makes a short multiple-choice quiz from that text (and only that
   text — grounded in what's actually there, nothing invented), taken right in the
   browser. **Classes**: self-serve into a teacher role (no application step), create a
@@ -218,9 +221,9 @@ background removal.
   than a teacher's own roster. All of this uses the same free Gemini key as the rest of
   the app's AI features (where AI is involved at all — Classes/Assignments/Institution
   need none), confirmed live to need no billing (unlike AI image/video generation), so
-  none of it costs credits either. See PROGRESS.md for the much larger brief this is
-  Phase 1-6c of, and why the remaining phases (cross-document search, monetisation) are
-  deliberately not started yet.
+  none of it costs credits either. See PROGRESS.md for the much larger brief this
+  completes (Phase 1-6c plus 2b) — only monetisation (Paystack subscriptions) remains
+  deliberately not started.
 - **AI Research & PDF Studio** (`/learning/research`): a separate module, also layered
   onto the Learning Studio, for turning an assignment question into a researched, cited,
   downloadable document. Create a project with the full set of assignment details, attach

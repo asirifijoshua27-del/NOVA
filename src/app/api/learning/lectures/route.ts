@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import { isLectureIntelligenceConfigured, transcribeAudio } from "@/lib/lectureIntelligence";
+import { isEmbeddingsConfigured, reindexContent } from "@/lib/embeddings";
 
 const ALLOWED_MIME_TYPES = new Set(["audio/webm", "audio/mp4", "audio/mpeg", "audio/wav", "audio/ogg"]);
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
@@ -71,8 +72,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: insertError?.message ?? "Could not save this recording." }, { status: 500 });
   }
 
+  let transcript: string | null = null;
   try {
-    const transcript = await transcribeAudio(bytes, file.type);
+    transcript = await transcribeAudio(bytes, file.type);
     await supabase
       .from("lecture_recordings")
       .update({ status: "ready", transcript })
@@ -81,6 +83,21 @@ export async function POST(request: NextRequest) {
     const message = err instanceof Error ? err.message : "Transcription failed.";
     console.error(`Lecture transcription failed for ${lecture.id}:`, message);
     await supabase.from("lecture_recordings").update({ status: "failed", error: message }).eq("id", lecture.id);
+  }
+
+  if (transcript !== null && isEmbeddingsConfigured()) {
+    try {
+      await reindexContent({
+        supabase,
+        customerId: user.id,
+        sourceType: "lecture",
+        sourceId: lecture.id,
+        sourceTitle: fileName,
+        text: transcript,
+      });
+    } catch (err) {
+      console.error(`Reindexing lecture ${lecture.id} failed:`, err instanceof Error ? err.message : err);
+    }
   }
 
   return NextResponse.json({ id: lecture.id });

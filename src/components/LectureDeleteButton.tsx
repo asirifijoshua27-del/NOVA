@@ -30,6 +30,7 @@ export default function LectureDeleteButton({
       setError(deleteError.message);
       return;
     }
+    await supabase.from("content_chunks").delete().eq("source_type", "lecture").eq("source_id", lectureId);
     router.push("/learning/lectures");
     router.refresh();
   }

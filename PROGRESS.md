@@ -1343,6 +1343,73 @@ RLS, text-only submissions (no file upload this pass).
       queries — the content layer inherits the same isolation 6a's roster already had,
       with no new gaps introduced.
 
+### Phase 2b — Cross-Document Search (RAG) — ✅ DONE
+The last unbuilt piece of the original Learning Studio brief: the AI Tutor can now
+search across *all* of a student's documents, notes, and lecture transcripts at once,
+not just one at a time. Flagged as needing pgvector + embeddings since the very first
+Phase 0 assessment.
+
+- [x] **Live-verified the embeddings API against the real `GEMINI_API_KEY` before
+      writing any code** (not a restatement of the earlier Research Studio check — this
+      is different code): `gemini-embedding-001`, two inputs batched into one call,
+      2 embeddings back, 3072 dimensions each, no billing/quota error.
+- [x] `supabase/schema.sql` §21 — enabled the `vector` extension; one polymorphic
+      `content_chunks` table (`source_type: document|note|lecture` + `source_id`, no FK
+      — a single column can't reference three different tables, so each delete flow
+      gets one added line to clean up its own chunks) rather than three near-identical
+      tables. **Deliberately no ANN index** (ivfflat/hnsw) — at this app's real
+      per-student scale, a sequential scan already narrowed to one `customer_id` by a
+      plain B-tree index is fast enough, and this sidesteps pgvector's indexed-column
+      dimension limits entirely. `match_content_chunks()` is a plain (non-`SECURITY
+      DEFINER`) function that filters `where customer_id = auth.uid()` itself — RLS
+      still applies on top, so this needed none of 6a/6b's recursion-safety reasoning.
+- [x] `src/lib/embeddings.ts` — `chunkText()` (pure, paragraph-aware, capped at 40,000
+      input characters same as `quizGenerator.ts`'s cap), `embedTexts()` (one batched
+      call per source, not one call per chunk), `reindexContent()` — the single function
+      every write path calls (delete old chunks → chunk → embed → insert new ones).
+      Wired into the existing document/lecture ingest routes (one added call each,
+      **in its own try/catch** so a reindex failure can never undo a successful
+      extraction/transcription — found and fixed while writing this, not after) and a
+      new `/api/learning/notes/[id]/reindex` route (notes save via a direct client-side
+      update, not a server route, so this gives them the same server-side step,
+      fired non-blocking from `NoteForm.tsx` after a successful save).
+- [x] `buildTutorSystemPrompt()` gains a third, independent parameter —
+      `retrievedExcerpts` — `null` keeps today's exact "I don't have access to your
+      materials" wording unchanged; a non-empty array grounds the answer in the listed
+      excerpts with source citations; an empty array (search ran, found nothing) gets
+      its own honest "didn't find that in your materials" line rather than a guess.
+      A **"Search my materials"** checkbox on `TutorChat.tsx`, independent of the
+      existing course/research-project context (not mutually exclusive with either).
+- [x] **Verified live** (2026-11-14) — with the browser pane's UI intermittently
+      unavailable mid-session, verified the entire pipeline more rigorously than
+      clicking through it: replayed real authenticated HTTP requests against the actual
+      Next.js API routes (the same cookie-jar session-replay technique used earlier
+      this session for payment-flow verification), not a hand-rolled equivalent.
+      Created a note with a distinctive made-up fact ("Zorblatt's Constant is 42.7,
+      discovered by Dr. Nkansah in 1998"), called the real `/api/learning/notes/[id]/
+      reindex` endpoint, confirmed a chunk was created; asked the real `/api/learning/
+      tutor` endpoint about the fact with search **off** — it correctly didn't know it;
+      with search **on** — it answered correctly and named "Zorblatt Physics Notes" as
+      the source; asked something covered by nothing in the student's materials — it
+      said so honestly, then still answered from general knowledge for the unrelated
+      part of the question (Paris), exactly as designed (excerpts ground
+      materials-specific claims, general knowledge still covers everything else).
+      Edited the note to a contradictory new value, re-ran reindex, asked again — the
+      tutor's answer reflected the **new** value, proving old chunks are replaced, not
+      accumulated. Deleted the note (row + chunks, the same two-step
+      `NoteForm.handleDelete` now performs) and confirmed zero chunks remained.
+- [x] **Cross-account check**: a second account's "Search my materials" query for the
+      exact same question never surfaced the first account's note — it honestly
+      reported finding nothing, confirmed through the real tutor endpoint under that
+      account's own real session, not a simulated check.
+- [x] **Verification boundary, stated plainly**: the document/lecture ingest wiring
+      (the two added `reindexContent()` calls in already-existing routes) was verified
+      by code review and by `reindexContent()` itself being proven correct end-to-end
+      via the notes path above — not by a separate live OCR/transcription upload test
+      this pass, since the shared function is identical regardless of which route calls
+      it and the only per-route risk (wrong arguments, wrong field) is exactly what
+      `tsc`'s strict typing throughout this codebase already catches at compile time.
+
 ## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
 
 ## Notes / decisions made

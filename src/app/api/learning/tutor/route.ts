@@ -1,12 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
+import { createClient } from "@/lib/supabase/server";
 import {
   buildTutorSystemPrompt,
   generateChatReply,
   isAiConfigured,
   type ChatMessage,
+  type RetrievedExcerpt,
   type TutorResearchContext,
 } from "@/lib/ai";
+import { embedTexts, isEmbeddingsConfigured } from "@/lib/embeddings";
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY = 8;
@@ -42,6 +45,8 @@ export async function POST(request: NextRequest) {
         }
       : null;
 
+  const searchMaterials = body.searchMaterials === true;
+
   if (!message) {
     return NextResponse.json({ error: "Type a question first." }, { status: 400 });
   }
@@ -54,8 +59,28 @@ export async function POST(request: NextRequest) {
     .filter((m): m is ChatMessage => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .concat([{ role: "user", content: message }]);
 
+  let retrievedExcerpts: RetrievedExcerpt[] | null = null;
+  if (searchMaterials && isEmbeddingsConfigured()) {
+    try {
+      const [queryEmbedding] = await embedTexts([message]);
+      const supabase = await createClient();
+      const { data: matches } = await supabase.rpc("match_content_chunks", {
+        p_query_embedding: `[${queryEmbedding.join(",")}]`,
+        p_match_count: 6,
+      });
+      retrievedExcerpts = (matches ?? []).map((m: { source_type: string; source_title: string; content: string }) => ({
+        sourceType: m.source_type,
+        sourceTitle: m.source_title,
+        content: m.content,
+      }));
+    } catch (err) {
+      console.error("Materials search failed, falling back to no-search tutor behavior:", err);
+      retrievedExcerpts = null;
+    }
+  }
+
   try {
-    const text = await generateChatReply(buildTutorSystemPrompt(courseName, researchContext), history);
+    const text = await generateChatReply(buildTutorSystemPrompt(courseName, researchContext, retrievedExcerpts), history);
     if (!text) {
       return NextResponse.json({ error: "The tutor didn't return a reply. Please try again." }, { status: 502 });
     }

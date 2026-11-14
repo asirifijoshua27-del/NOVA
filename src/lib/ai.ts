@@ -85,12 +85,40 @@ export async function generateAssistText(task: AiTask, userInput: string): Promi
 }
 
 export type TutorResearchContext = { title: string; assignmentQuestion: string | null };
+export type RetrievedExcerpt = { sourceType: string; sourceTitle: string; content: string };
 
 // A multi-turn chat system prompt, not a one-shot AiTask — colocated here
 // rather than in SYSTEM_PROMPTS since it's used with generateChatReply, not
 // generateAssistText. courseName and researchContext are mutually exclusive
 // (two alternate framings for the same conversation, not combined).
-export function buildTutorSystemPrompt(courseName: string | null, researchContext: TutorResearchContext | null = null): string {
+// retrievedExcerpts is independent of both: null keeps today's exact
+// "I don't have access to your materials" wording; a non-null array (even
+// empty, meaning a search ran and found nothing) replaces it with
+// instructions grounded in Phase 2b's retrieval.
+export function buildTutorSystemPrompt(
+  courseName: string | null,
+  researchContext: TutorResearchContext | null = null,
+  retrievedExcerpts: RetrievedExcerpt[] | null = null
+): string {
+  const materialsAccessClause = retrievedExcerpts
+    ? retrievedExcerpts.length > 0
+      ? " The student asked you to search their own materials for this question. " +
+        "Below are the most relevant excerpts found, each labeled with its source " +
+        "— use them when they're relevant to answer, and cite which source an answer " +
+        "came from by name. You may still use your general knowledge for anything " +
+        "the excerpts don't cover, but never claim a fact is 'in their materials' " +
+        "unless it actually appears in an excerpt below.\n\n" +
+        retrievedExcerpts
+          .map((e) => `[Excerpt from ${e.sourceType} "${e.sourceTitle}"]\n${e.content}`)
+          .join("\n\n")
+      : " The student asked you to search their own materials for this question, " +
+        "but nothing relevant was found. Say so honestly rather than guessing or " +
+        "inventing something that sounds like it could be in their materials."
+    : " You do NOT have access to this student's own notes, documents, or lecture " +
+      "recordings — never claim something is or isn't in their course materials; " +
+      "if asked, say you can only see the current conversation, not their uploaded " +
+      "materials.";
+
   return (
     "You are a patient, encouraging AI tutor for a student using Nova Digital " +
     "Studio's Learning Studio" +
@@ -103,10 +131,8 @@ export function buildTutorSystemPrompt(courseName: string | null, researchContex
     ". Explain concepts clearly, with examples. For a question that reads like a " +
     "direct homework or exam question, don't just state the final answer — guide " +
     "the student toward it with questions and hints, the way a good tutor would. " +
-    "For a plain conceptual question, answer it directly and clearly. You do NOT " +
-    "have access to this student's own notes, documents, or lecture recordings — " +
-    "never claim something is or isn't in their course materials; if asked, say " +
-    "you can only see the current conversation, not their uploaded materials." +
+    "For a plain conceptual question, answer it directly and clearly." +
+    materialsAccessClause +
     (researchContext
       ? " You are here to help the student UNDERSTAND their research topic and " +
         "sources, not to write their paper for them. If asked to write, draft, or " +

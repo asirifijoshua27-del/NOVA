@@ -14,6 +14,7 @@ export default function TutorChat({
   researchContext?: ResearchContext | null;
 }) {
   const [courseId, setCourseId] = useState("");
+  const [searchMaterials, setSearchMaterials] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: "Hi! What would you like to study or get help with today?" },
   ]);
@@ -42,6 +43,7 @@ export default function TutorChat({
           message: text,
           history: nextMessages.slice(-8),
           ...(researchContext ? { researchContext } : { courseName }),
+          searchMaterials,
         }),
       });
       const data = await res.json();
@@ -59,23 +61,29 @@ export default function TutorChat({
 
   return (
     <div className="mt-6">
-      {researchContext ? (
-        <p className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm text-white/80">
-          Discussing: {researchContext.title}
-        </p>
-      ) : courses.length > 0 && (
-        <select
-          value={courseId}
-          onChange={(e) => setCourseId(e.target.value)}
-          aria-label="Course (optional)"
-          className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400"
-        >
-          <option value="">General (no specific course)</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {researchContext ? (
+          <p className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm text-white/80">
+            Discussing: {researchContext.title}
+          </p>
+        ) : courses.length > 0 && (
+          <select
+            value={courseId}
+            onChange={(e) => setCourseId(e.target.value)}
+            aria-label="Course (optional)"
+            className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400"
+          >
+            <option value="">General (no specific course)</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        )}
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" checked={searchMaterials} onChange={(e) => setSearchMaterials(e.target.checked)} />
+          Search my materials
+        </label>
+      </div>
 
       <div className="card-surface mt-3 flex h-[28rem] flex-col overflow-hidden rounded-2xl">
         <div className="flex-1 space-y-3 overflow-y-auto p-4">

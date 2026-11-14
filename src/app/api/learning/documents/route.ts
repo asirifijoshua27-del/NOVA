@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import { extractDocumentText, isDocumentIntelligenceConfigured } from "@/lib/documentIntelligence";
+import { isEmbeddingsConfigured, reindexContent } from "@/lib/embeddings";
 
 const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -70,8 +71,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: insertError?.message ?? "Could not save this document." }, { status: 500 });
   }
 
+  let extractedText: string | null = null;
   try {
-    const extractedText = await extractDocumentText(bytes, file.type);
+    extractedText = await extractDocumentText(bytes, file.type);
     await supabase
       .from("student_documents")
       .update({ status: "ready", extracted_text: extractedText })
@@ -80,6 +82,23 @@ export async function POST(request: NextRequest) {
     const message = err instanceof Error ? err.message : "Extraction failed.";
     console.error(`Document extraction failed for ${doc.id}:`, message);
     await supabase.from("student_documents").update({ status: "failed", error: message }).eq("id", doc.id);
+  }
+
+  // A reindex failure shouldn't undo a successful extraction — the document
+  // is still ready and readable, just not yet searchable from the AI Tutor.
+  if (extractedText !== null && isEmbeddingsConfigured()) {
+    try {
+      await reindexContent({
+        supabase,
+        customerId: user.id,
+        sourceType: "document",
+        sourceId: doc.id,
+        sourceTitle: file.name,
+        text: extractedText,
+      });
+    } catch (err) {
+      console.error(`Reindexing document ${doc.id} failed:`, err instanceof Error ? err.message : err);
+    }
   }
 
   return NextResponse.json({ id: doc.id });

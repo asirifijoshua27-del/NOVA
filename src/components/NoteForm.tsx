@@ -29,6 +29,7 @@ export default function NoteForm({ note, courses }: { note?: StudentNote; course
     if (isEditing && note) {
       const { error: updateError } = await supabase.from("student_notes").update(fields).eq("id", note.id);
       if (updateError) { setError(updateError.message); setSaving(false); return; }
+      fetch(`/api/learning/notes/${note.id}/reindex`, { method: "POST" }).catch(() => {});
       router.push(`/learning/notes/${note.id}`);
     } else {
       const {
@@ -42,6 +43,7 @@ export default function NoteForm({ note, courses }: { note?: StudentNote; course
         .select("id")
         .single();
       if (insertError || !created) { setError(insertError?.message ?? "Could not create note."); setSaving(false); return; }
+      fetch(`/api/learning/notes/${created.id}/reindex`, { method: "POST" }).catch(() => {});
       router.push(`/learning/notes/${created.id}`);
     }
     router.refresh();
@@ -52,6 +54,7 @@ export default function NoteForm({ note, courses }: { note?: StudentNote; course
     const supabase = createClient();
     const { error: deleteError } = await supabase.from("student_notes").delete().eq("id", note.id);
     if (deleteError) { setError(deleteError.message); return; }
+    await supabase.from("content_chunks").delete().eq("source_type", "note").eq("source_id", note.id);
     router.push("/learning/notes");
     router.refresh();
   }

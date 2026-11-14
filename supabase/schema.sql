@@ -1975,7 +1975,56 @@ create policy "Teachers can view and grade submissions to their assignments"
   using (public.owns_class(public.assignment_class_id(assignment_id)))
   with check (public.owns_class(public.assignment_class_id(assignment_id)));
 
--- 21. Promote your own account to admin ------------------------------------
+-- 21. Learning Studio Phase 2b: Cross-Document Search (RAG) -----------------
+-- One polymorphic table (source_type + source_id, no FK — a single column
+-- can't reference three different tables) rather than three near-identical
+-- *_chunks tables. No ANN index (ivfflat/hnsw): at this app's real
+-- per-student scale, a sequential scan already narrowed to one customer_id
+-- is fast enough, and this sidesteps pgvector's indexed-column dimension
+-- limits entirely. match_content_chunks() is a plain (non-SECURITY-DEFINER)
+-- function — it filters by auth.uid() itself and RLS still applies on top,
+-- so it needs none of 6a/6b's recursion-safety reasoning.
+
+create extension if not exists vector;
+
+create table if not exists public.content_chunks (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.profiles (id) on delete cascade,
+  source_type text not null check (source_type in ('document', 'note', 'lecture')),
+  source_id uuid not null,
+  source_title text not null,
+  chunk_index int not null,
+  content text not null,
+  embedding vector(3072) not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.content_chunks enable row level security;
+
+drop policy if exists "Students can manage their own content chunks" on public.content_chunks;
+create policy "Students can manage their own content chunks"
+  on public.content_chunks for all
+  using (auth.uid() = customer_id or public.is_admin())
+  with check (auth.uid() = customer_id);
+
+create index if not exists idx_content_chunks_customer_id on public.content_chunks (customer_id);
+create index if not exists idx_content_chunks_source on public.content_chunks (source_type, source_id);
+
+create or replace function public.match_content_chunks(p_query_embedding vector(3072), p_match_count int default 6)
+returns table (source_type text, source_id uuid, source_title text, content text, similarity float)
+language sql
+stable
+as $$
+  select source_type, source_id, source_title, content, 1 - (embedding <=> p_query_embedding) as similarity
+  from public.content_chunks
+  where customer_id = auth.uid()
+  order by embedding <=> p_query_embedding
+  limit p_match_count;
+$$;
+
+grant execute on function public.match_content_chunks(vector, int) to authenticated;
+
+-- 22. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.
