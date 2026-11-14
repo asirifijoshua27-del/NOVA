@@ -261,3 +261,19 @@ in the phases described in PROGRESS.md.
 4. Switch Paystack from its test secret key to the live one (needs Paystack's business
    verification first) before accepting real payments, and update the webhook URL to
    your real production domain.
+5. Set `NEXT_PUBLIC_SITE_URL` to your real domain — used to resolve Open Graph/Twitter
+   image URLs and to build the sitemap. Without it, both fall back to `localhost:3000`.
+
+## Security (Phase 8a — see PROGRESS.md for the full audit)
+
+Real HTTP security headers (CSP, `X-Frame-Options`, `X-Content-Type-Options`,
+`Referrer-Policy`, `Permissions-Policy`) are set in `next.config.ts` on every route,
+built from this app's own actual external calls rather than a generic template — live
+re-verified after every dependency or feature change that touches what the browser
+loads, since a CSP can silently break a feature it didn't anticipate (this happened
+twice while building it — the free Background Removal tool's `blob:`-based WASM worker
+needed two additions caught only by actually running the feature, not by reading code).
+`/api/contact` has the same per-IP rate limiter shape as the public AI chat widget.
+One accepted, documented risk: `@imgly/background-removal`'s shipped bundle has an old,
+vulnerable `zod` version compiled directly into it (not resolved from `node_modules`,
+so a dependency override can't reach it) — client-side only, pending an upstream fix.

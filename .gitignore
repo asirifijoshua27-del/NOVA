@@ -30,8 +30,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files — .env.example has no real secrets (every value is blank) and is
+# meant to be checked in as the setup template every other README/PROGRESS.md
+# instruction points new developers at; only the real .env.local stays ignored.
 .env*
+!.env.example
 
 # vercel
 .vercel

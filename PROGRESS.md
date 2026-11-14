@@ -1410,7 +1410,82 @@ Phase 0 assessment.
       it and the only per-route risk (wrong arguments, wrong field) is exactly what
       `tsc`'s strict typing throughout this codebase already catches at compile time.
 
-## Phase 8 — Testing, security hardening, deployment, docs — ⏳ NOT STARTED
+## Phase 8 — Testing, security hardening, deployment, docs — ⏳ IN PROGRESS (8a done)
+
+### Phase 0 audit (done directly against the real codebase, not assumed)
+- **Testing**: confirmed zero automated tests exist anywhere — no test files, no test
+  runner installed, no `test` script. Flagged back in Phase 2.5 and never revisited.
+  Deferred to Phase 8b (pick a runner, cover the deterministic pure functions first).
+- **Deployment readiness + docs**: no DEPLOYMENT.md, no CI. Deferred to Phase 8c.
+
+### Phase 8a — Security Hardening — ✅ DONE
+- [x] **`next.config.ts`**: real HTTP security headers on every route —
+      `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+      `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy`
+      disabling camera/microphone/geolocation (none of this app's features use them),
+      and a `Content-Security-Policy` built from an actual inventory of this app's own
+      code (every `fetch`/`<img>`/`<audio>`/external-CDN call grepped and read, not
+      guessed) — **not** a nonce-based CSP, because this app's `cacheComponents` +
+      `partialPrefetching` setup is explicitly incompatible with one (confirmed by
+      reading Next.js's own CSP docs: "PPR is incompatible with nonce-based CSP").
+      Paystack needed **no** CSP allowance at all — checkout is a full
+      `window.location.href` redirect to Paystack's own hosted page (confirmed by
+      reading `CheckoutForm.tsx`), never an embedded iframe or script widget.
+- [x] **Two real CSP regressions found and fixed by live-testing, not guessed**: the
+      free client-side Background Removal tool (`@imgly/background-removal` +
+      onnxruntime-web) dynamically constructs a Web Worker as a `blob:` URL at runtime,
+      then that worker itself `fetch()`es its own WASM binary from another `blob:`
+      URL — neither is discoverable by reading source alone (they're generated at
+      runtime), only by actually running the feature. First attempt failed with "no
+      available backend found... Failed to fetch dynamically imported module:
+      blob:..." (missing `blob:` in `script-src`); fixed, retested, hit a second
+      failure ("Failed to fetch" with a CSP violation on `connect-src`); added `blob:`
+      there too. Verified clean on the third attempt: constructed a real 64×64 PNG
+      byte-for-byte (a hand-rolled PNG encoder — the file-picker UI isn't
+      scriptable, so the exact same `removeBackground()` call path the component uses
+      was exercised directly, via a `DataTransfer`-constructed `FileList` assigned to
+      the real file input, which the browser does permit), ran it through the real
+      `Remove background` button, got a working `Download` link back with zero CSP
+      violations logged. Also confirmed, separately, that the policy actually enforces
+      (not just permissive by accident): a test `<img src="https://example.com/...">`
+      was correctly blocked and logged a CSP violation, while a real Supabase Storage
+      image URL loaded cleanly.
+- [x] `src/app/api/contact/route.ts`: the same in-memory per-IP rate limiter shape
+      already in `/api/ai/chat` (5 submissions / 10 minutes — looser than the AI
+      chat limiter, since this is cheaper to abuse but rarer for a real customer to hit).
+      **Verified live**: 7 rapid requests → first 5 returned `200`, the next 2 returned
+      `429`, exactly as configured.
+- [x] `npm audit`: fixed the 7 moderate dev-only findings with a plain `npm audit fix`
+      (bumped `@typescript-eslint/*` 8.72.1 → 8.72.2 inside the existing semver range —
+      confirmed `tsc`/build still pass clean afterward). The 2 high findings
+      (`zod@3.25.76` via `@imgly/background-removal`) turned out to have **no fix
+      available at all**, not just a risky one: read the package's own shipped
+      `dist/index.mjs` and found zod's implementation **inlined directly into the
+      bundle**, not resolved from `node_modules` at runtime — a `package.json`
+      `overrides` pin would have zero effect on code that's already bundled, so it was
+      never attempted (no point testing a fix that can't structurally work). Documented
+      as an accepted, upstream-pending risk: client-side only, a DoS against the user's
+      own browser tab while removing their own image, never a cross-user or
+      server-side exposure.
+- [x] `src/app/layout.tsx`: added `metadataBase` (from a new `NEXT_PUBLIC_SITE_URL`
+      env var, same "read from env, don't hardcode a domain" pattern the Paystack
+      callback URL already used) — confirmed the Next.js build warning about
+      unresolvable OG/Twitter image URLs is gone.
+- [x] `src/app/robots.ts` + `src/app/sitemap.ts` (new, Next.js's built-in file
+      conventions) — public marketing/catalogue pages only (static pages + every
+      service division slug + every published marketplace product slug, queried live),
+      excluding everything already login-gated by `middleware.ts`.
+- [x] **Found a real, unrelated bug while live-testing, left for its own pass**: `/marketplace`
+      throws "Next.js encountered the unstable value `Date.now()` while prerendering"
+      — a pre-existing issue, nothing to do with this phase's changes, not fixed here
+      to avoid scope creep into an unrelated page.
+- [x] **Found while checking `git status` before committing**: `.env.example` — the
+      file every setup instruction in this README/PROGRESS.md points new developers
+      at — has never actually been tracked by git all session. `.gitignore`'s `.env*`
+      rule silently caught it too, and nobody ever force-added it. Confirmed every
+      value in it is genuinely blank except one already-public business email
+      (`NOTIFY_EMAIL_TO`, shown on the site's own contact page) before adding a
+      `!.env.example` exception and tracking it for the first time.
 
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers

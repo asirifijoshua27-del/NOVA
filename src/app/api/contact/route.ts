@@ -13,6 +13,23 @@ const DATA_DIR = path.join(process.cwd(), "data");
 const LEADS_FILE = path.join(DATA_DIR, "leads.json");
 const MAX_FIELD_LENGTH = 2000;
 
+// Public, unauthenticated form — same in-memory per-IP abuse guard shape as
+// /api/ai/chat (including that route's own acknowledged limitation: resets
+// on restart, not shared across server instances). Looser than the chat
+// limiter since a contact submission is far cheaper to abuse but also one
+// a real customer only submits rarely.
+const RATE_LIMIT = 5;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const requestLog = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const timestamps = (requestLog.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  timestamps.push(now);
+  requestLog.set(ip, timestamps);
+  return timestamps.length > RATE_LIMIT;
+}
+
 type Lead = {
   id: string;
   name: string;
@@ -37,6 +54,11 @@ async function readLeads(): Promise<Lead[]> {
 }
 
 export async function POST(request: Request) {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (isRateLimited(ip)) {
+    return NextResponse.json({ error: "Too many submissions — please try again later." }, { status: 429 });
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();

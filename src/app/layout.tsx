@@ -18,7 +18,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Lets Next.js resolve relative Open Graph/Twitter image URLs to absolute
+// ones. Falls back to localhost for local dev; set NEXT_PUBLIC_SITE_URL to
+// the real domain once deployed (same "read from env, don't hardcode a
+// domain" pattern the Paystack callback URL already uses).
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
   description:
     "AI video production, chatbot development, graphic design and digital products — built for churches, schools and businesses in Ghana.",
