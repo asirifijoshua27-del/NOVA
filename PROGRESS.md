@@ -1410,7 +1410,7 @@ Phase 0 assessment.
       it and the only per-route risk (wrong arguments, wrong field) is exactly what
       `tsc`'s strict typing throughout this codebase already catches at compile time.
 
-## Phase 8 — Testing, security hardening, deployment, docs — ⏳ IN PROGRESS (8a done)
+## Phase 8 — Testing, security hardening, deployment, docs — ⏳ IN PROGRESS (8a, 8b done)
 
 ### Phase 0 audit (done directly against the real codebase, not assumed)
 - **Testing**: confirmed zero automated tests exist anywhere — no test files, no test
@@ -1486,6 +1486,66 @@ Phase 0 assessment.
       value in it is genuinely blank except one already-public business email
       (`NOTIFY_EMAIL_TO`, shown on the site's own contact page) before adding a
       `!.env.example` exception and tracking it for the first time.
+
+### Phase 8b — Automated Testing Foundation — ✅ DONE
+The other half of Phase 0's finding: zero automated tests existed anywhere, flagged
+back in Phase 2.5 and never revisited. Scoped to the deterministic, AI-free pure
+functions first — the highest-value, lowest-risk slice, not "write tests for
+everything" in one unrealistic pass.
+
+- [x] **Runner choice verified against this exact codebase**: Next.js's own testing
+      docs document Vitest and explicitly warn it **does not support async Server
+      Components** — recommending E2E tests for those instead. Since every page in this
+      app is an async Server Component, this phase's scope (plain `src/lib/*.ts`
+      functions only, no React rendering) sits entirely outside that limitation by
+      construction.
+- [x] **Two real setup problems found and fixed by actually spiking it, not guessed**:
+      (1) `paystack.ts`/`embeddings.ts`/`researchQualityCheck.ts` all `import
+      "server-only"`, a package that unconditionally `throw`s outside Next's own
+      bundler (which normally swaps it for a no-op) — fixed with a `resolve.alias` in
+      `vitest.config.mts` pointing it at a one-line local stub
+      (`src/test/empty-module.ts`), verified with a throwaway spike against
+      `verifyWebhookSignature` before writing anything else. (2) Installing `vitest`
+      surfaced a real peer-dependency conflict — it wants `@types/node ^22 || >=24`,
+      but this project's own pin was stale at `^20` relative to the actual Node runtime
+      in use all session (v26) — bumped to `^26` to match reality, a correctness fix on
+      its own merits. Also dropped `vite-tsconfig-paths` again after installing it —
+      Vite itself recommended its own native `resolve.tsconfigPaths: true` over the
+      plugin during the spike, so the plugin was removed rather than kept for no reason.
+- [x] `vitest@^5.0.5` (pinned ≥2 weeks old, same convention as every dependency choice
+      this session), `"test": "vitest run"` script (`run`, not Vitest's own
+      interactive-watch default — matches this project's other scripts being one-shot
+      commands).
+- [x] Ten pure functions across seven colocated test files — **49 tests, all passing**:
+      `citations.test.ts` (all four referencing styles, with/without author, with/without
+      a date, bibliography order — including a regression test for the real IEEE
+      double-period bug already fixed this session), `habits.test.ts` (`computeStreak`'s
+      consecutive/broken-chain/empty/today-missing cases, `recentDates`' length and
+      ordering), `embeddings.test.ts` (`chunkText`'s single-chunk/multi-chunk/empty/
+      40,000-char-cap cases), `classroom.test.ts` (`generateJoinCode`'s length, alphabet,
+      non-determinism), `paystack.test.ts` (`verifyWebhookSignature` — valid signature,
+      tampered body, wrong secret, expired timestamp, malformed header; the single
+      highest-value test in this slice, a real security boundary protecting payment
+      confirmation), `researchQualityCheck.test.ts` (`checkCitationMarkers`/
+      `checkWordCount`'s in-range/out-of-range/zero-source/under-over-within-target
+      cases), `chatFallback.test.ts` (a real FAQ match, a real pricing-question match
+      against `servicePricing` — the regression case for the real "logo cost" bug
+      already fixed this session — and the honest default fallback for gibberish,
+      tested against the real `content.ts` data, never a mock).
+- [x] **Caught two bugs in my own tests while running them, not in the app**: an
+      assertion on `formatCitation` wrongly expected the whole output string to lack
+      `"www."`, missing that the raw URL (printed verbatim, by design) legitimately
+      keeps it — only the derived site name strips it; and a `chunkText` cap test used
+      too tight a total-length margin that didn't account for chunk overlap inflating
+      the sum. Both fixed by writing more precise assertions (checking the exact
+      expected string; checking that no chunk contains content planted beyond the cap
+      boundary), re-run clean.
+- [x] **Verified**: `npx vitest run` → 7 files, 49 tests, all passing. `npx tsc
+      --noEmit` and `npm run build` both still pass clean — confirmed, not assumed,
+      that `*.test.ts` files don't leak into the production build (no new routes or
+      bundle entries appeared for them). `npm audit` re-run after installing `vitest`'s
+      own dependency tree — still exactly the same 9 findings (7 moderate, 2 high) as
+      Phase 8a, already documented there — nothing new introduced.
 
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers

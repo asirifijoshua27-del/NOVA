@@ -277,3 +277,16 @@ needed two additions caught only by actually running the feature, not by reading
 One accepted, documented risk: `@imgly/background-removal`'s shipped bundle has an old,
 vulnerable `zod` version compiled directly into it (not resolved from `node_modules`,
 so a dependency override can't reach it) — client-side only, pending an upstream fix.
+
+## Testing (Phase 8b — see PROGRESS.md for the full writeup)
+
+```bash
+npm test
+```
+
+Vitest, scoped to this app's deterministic, AI-free pure functions (citation
+formatting, streak math, text chunking, join-code generation, quiz/quality-check
+rules, the chat fallback matcher, and — the highest-value one — the Paystack webhook
+signature verification). Next.js's own docs say Vitest doesn't support async Server
+Components, which is every page in this app, so component/page tests aren't attempted
+here — see PROGRESS.md for why and what's deferred.
