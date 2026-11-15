@@ -82,7 +82,13 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // microphone=(self): My Lectures' recorder (LectureRecorder.tsx)
+          // genuinely uses navigator.mediaDevices.getUserMedia({ audio: true })
+          // — the original "no feature uses this" claim here was wrong and
+          // broke that real, already-shipped feature outright. camera and
+          // geolocation really are unused anywhere in this app (checked via
+          // grep for getUserMedia/navigator.geolocation), so those stay off.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
         ],
       },
     ];

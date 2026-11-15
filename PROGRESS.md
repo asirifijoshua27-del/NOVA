@@ -1594,6 +1594,36 @@ timing logs first, not guessed — `proxy.ts` (the auth middleware) was adding 3
       code review of the restructured response-building logic instead, since natural
       token expiry isn't something to force on demand against a real project.
 
+## Bug fix — Lecture Recorder microphone blocked by our own security header — ✅ DONE (2026-11-15)
+User reported (via screenshot of `/learning/lectures`): "Couldn't access your
+microphone — check your browser's permission for this site." This looked like a
+browser-permission issue but wasn't — it was a regression introduced by this app's own
+Phase 8a security hardening.
+
+- [x] **Root cause, confirmed by reading the actual code, not assumed**: Phase 8a's
+      `next.config.ts` set `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+      on every route, based on the claim "none of this app's features use camera/
+      microphone/geolocation." That claim was wrong — `src/components/
+      LectureRecorder.tsx` genuinely calls `navigator.mediaDevices.getUserMedia({ audio:
+      true })` for lecture recording, a real, already-shipped feature built much earlier
+      this session. The HTTP header blocked the browser API outright, before the
+      browser's own per-site mic-permission prompt could ever matter — so the error the
+      user saw was never actually about their browser's permissions.
+- [x] **The fix**: changed the header to `camera=(), microphone=(self),
+      geolocation=()` — allows microphone for this site's own origin only, keeps
+      camera/geolocation disabled. Confirmed via `grep -rn "getUserMedia|navigator
+      .geolocation|navigator.camera" src/` that `LectureRecorder.tsx` is the *only*
+      caller anywhere in the codebase — camera/geolocation really are unused and
+      correctly stay off.
+- [x] **Verified live**: `npx tsc --noEmit` and `npm run build` both pass clean. Fetched
+      `/learning/lectures` directly in the browser pane and confirmed the served
+      `Permissions-Policy` header now reads `camera=(), microphone=(self),
+      geolocation=()`. Called `getUserMedia({ audio: true })` on that page — it no
+      longer fails at the HTTP-policy level; it now reaches the browser's own
+      device-permission gate (the pane itself denies real mic access as a sandboxed
+      preview environment, a separate, expected limitation of the Browser pane itself,
+      not of this app).
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
