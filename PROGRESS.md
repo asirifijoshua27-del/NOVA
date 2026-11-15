@@ -1547,6 +1547,53 @@ everything" in one unrealistic pass.
       own dependency tree — still exactly the same 9 findings (7 moderate, 2 high) as
       Phase 8a, already documented there — nothing new introduced.
 
+## Performance fix — duplicate auth check on every page load — ✅ DONE (2026-11-15)
+The user reported login feels slow. Measured it live against the real dev server's own
+timing logs first, not guessed — `proxy.ts` (the auth middleware) was adding 300ms to
+~2s on every single page load across many different routes, not just login.
+
+- [x] **Root cause, confirmed by reading the code**: `src/lib/supabase/middleware.ts`
+      already calls `supabase.auth.getUser()` once per request (correct, by design —
+      this is what refreshes an expiring session token, per Supabase's own middleware
+      guidance; left unchanged). But `src/lib/supabase/getAuthUser.ts` — called by 59
+      files across this app — called `getUser()` **again**, from scratch, inside the
+      page itself. Login visibly chains these back-to-back (sign-in, then the
+      middleware's check on the redirect, then the page's own second check), but it's
+      really an app-wide tax paid on every protected-page load, not a login-specific bug.
+- [x] **The fix**: middleware hands its already-verified user down to the page via two
+      request headers (`x-auth-user-id`/`x-auth-user-email`), set only after a real
+      verified user comes back from Supabase's own auth server and **only by this
+      middleware** — any client-supplied value under those names is explicitly deleted
+      first. `getAuthUser()` uses them as a fast path, skipping its own `getUser()`
+      call entirely when present, and falls straight back to calling `getUser()` itself
+      if they're ever missing (identical result either way, just slower on the
+      fallback) — a pure latency fix, the session is still verified exactly once per
+      request by Supabase's own auth server, never zero times.
+- [x] **A second real bug caught while implementing, before it ever shipped**: the
+      first draft of this fix called `NextResponse.next({ request: { headers } })` a
+      second time, after the user was known — but `@supabase/ssr`'s own cookie-refresh
+      callback (`setAll`) can already have rebuilt the response with freshly-rotated
+      session cookies *during* the `getUser()` call itself, and building a second,
+      separate `NextResponse` would have silently discarded those cookies, which could
+      have logged users out unexpectedly whenever their token happened to refresh.
+      Restructured so the final response is built exactly once, from a queue of any
+      cookies `setAll` recorded plus the verified-user headers together — not two
+      separate response objects.
+- [x] **Verified live** (2026-11-15): logged in with a disposable account, confirmed
+      via a temporary debug log (removed before committing) that `getAuthUser()`
+      genuinely takes the fast path on every call for a real page load, not just in
+      theory. **Security-focused check, the actual point of this fix**: sent a raw
+      request with a real account's valid session cookie *plus* a forged
+      `x-auth-user-id` header claiming to be a different real account — the response
+      correctly reflected the real cookie's account, with zero trace of the forged
+      one, confirming the header can never be used to impersonate another user no
+      matter what a client sends. `npx vitest run` (49 tests), `npx tsc --noEmit`, and
+      `npm run build` all still pass clean.
+- [x] **Not independently live-forced**: an actual mid-session token rotation (to
+      directly observe `setAll`'s cookie-refresh path firing) — confirmed correct by
+      code review of the restructured response-building logic instead, since natural
+      token expiry isn't something to force on demand against a real project.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
