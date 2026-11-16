@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getFallbackReply } from "@/lib/chatFallback";
 
 type Message = { role: "user" | "assistant"; content: string };
+
+const DISMISS_KEY = "nova-chat-dismissed";
 
 export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
   const pathname = usePathname();
@@ -12,6 +14,27 @@ export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
   // bottom nav AND the WhatsApp button's own shifted position on those routes.
   const isLearningMobile = pathname.startsWith("/learning");
   const [open, setOpen] = useState(false);
+  // Same session-only dismissal as WhatsAppButton.tsx — see its own comment
+  // for why sessionStorage, not localStorage.
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setDismissed(sessionStorage.getItem(DISMISS_KEY) === "1");
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function dismiss(e: React.MouseEvent) {
+    e.stopPropagation();
+    setDismissed(true);
+    try {
+      sessionStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      // ignore
+    }
+  }
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: "Hi! Ask me about our services, pricing, or how ordering works." },
   ]);
@@ -50,6 +73,8 @@ export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
       setLoading(false);
     }
   }
+
+  if (dismissed) return null;
 
   return (
     <div className={`fixed right-5 z-50 ${isLearningMobile ? "bottom-40 lg:bottom-24" : "bottom-24"}`}>
@@ -95,14 +120,26 @@ export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Open chat"
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-xl shadow-lg shadow-brand-purple-500/30"
-      >
-        {open ? "✕" : "🤖"}
-      </button>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label="Open chat"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-xl shadow-lg shadow-brand-purple-500/30"
+        >
+          {open ? "✕" : "🤖"}
+        </button>
+        {!open && (
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="Dismiss chat button"
+            className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-navy-900 text-xs text-white/70 shadow ring-1 ring-white/20 hover:text-white"
+          >
+            ✕
+          </button>
+        )}
+      </div>
     </div>
   );
 }

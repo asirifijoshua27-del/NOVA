@@ -46,7 +46,15 @@ function buildCsp(): string {
     `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob:${supabaseUrl ? ` ${supabaseUrl}` : ""}`,
-    `media-src 'self'${supabaseUrl ? ` ${supabaseUrl}` : ""}`,
+    // blob: confirmed live-necessary, not guessed: LectureRecorder.tsx's
+    // getMediaDuration() and its recording-preview <audio> both play back a
+    // local blob: URL (via URL.createObjectURL) before/without ever
+    // touching Supabase Storage — without this, every uploaded-file
+    // lecture silently got duration_seconds: null (the browser's own CSP
+    // violation is swallowed by the <audio> element's error event, not
+    // thrown where application code would see it) and the mic-recording
+    // preview itself would fail the same way during playback.
+    `media-src 'self' blob:${supabaseUrl ? ` ${supabaseUrl}` : ""}`,
     `font-src 'self'`,
     // blob: here too — same worker, confirmed live: it fetches its own
     // wasm binary via a blob: URL after the worker script itself loads.

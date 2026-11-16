@@ -5,9 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import type { Course } from "@/lib/learning";
 import { uploadLectureFile, getStorageUsageBytes, FREE_TIER_STORAGE_LIMIT_BYTES, type LectureUploadHandle } from "@/lib/lectureUpload";
 import { saveDraft, loadDraft, clearDraft, type LectureDraft } from "@/lib/lectureRecordingDraft";
+import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select";
+import Input from "@/components/ui/Input";
+import ErrorMessage from "@/components/ui/ErrorMessage";
 
 type PermissionState = "idle" | "requesting" | "granted" | "denied";
 type RecordingState = "idle" | "recording" | "paused" | "stopped";
+
+// Matches Button's own secondary/md variant exactly — a <label> wrapping a
+// hidden file input can't be a real <Button> (buttons can't wrap native
+// file inputs the way labels can), so this is the one deliberate exception,
+// kept in lockstep with Button.tsx's own class strings rather than a
+// separately-maintained lookalike.
+const UPLOAD_LABEL_CLASSES =
+  "inline-flex h-control-md items-center justify-center gap-2 rounded-pill border border-white/15 px-4 text-sm font-semibold text-white/80 transition hover:bg-white/10";
 
 async function registerLecture(params: {
   storagePath: string;
@@ -173,8 +186,8 @@ export default function LectureRecorder({ courses, userId }: { courses: Course[]
     stopTimer();
   }
 
-  function discardRecording() {
-    if (!window.confirm("Discard this recording? This can't be undone.")) return;
+  function deleteRecording() {
+    if (!window.confirm("Delete this recording? This can't be undone.")) return;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     finalBlobRef.current = null;
     setPreviewUrl("");
@@ -262,98 +275,71 @@ export default function LectureRecorder({ courses, userId }: { courses: Course[]
 
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
+  const isIdle = recordingState === "idle";
+  const isActive = recordingState === "recording" || recordingState === "paused";
 
   return (
-    <div className="card-surface rounded-2xl p-5">
+    <Card>
       {recoverable && (
-        <div className="mb-4 rounded-xl border border-yellow-400/30 bg-yellow-400/10 p-3 text-sm">
+        <div className="mb-4 rounded-control border border-yellow-400/30 bg-yellow-400/10 p-3 text-sm">
           <p className="text-yellow-200">A recording from an interrupted session was found in this browser.</p>
           <div className="mt-2 flex gap-2">
-            <button type="button" onClick={restoreRecoverable} className="inline-flex min-h-11 items-center rounded-full bg-yellow-400/20 px-3 text-xs font-semibold text-yellow-100 hover:bg-yellow-400/30">
+            {/* A one-off yellow treatment for this specific banner, not one
+                of Button's three documented variants — kept as a plain
+                button rather than forcing it onto Button via !important
+                overrides (the brief's own §10 explicitly warns against
+                that). */}
+            <button
+              type="button"
+              onClick={restoreRecoverable}
+              className="inline-flex h-control-sm items-center rounded-pill bg-yellow-400/20 px-3 text-xs font-semibold text-yellow-100 hover:bg-yellow-400/30"
+            >
               Recover it
             </button>
-            <button type="button" onClick={discardRecoverable} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs text-white/70 hover:bg-white/10">
+            <Button variant="secondary" size="sm" onClick={discardRecoverable}>
               Discard
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        {recordingState === "idle" && (
-          <button
-            type="button"
-            onClick={() => requestMicAndStart(selectedDeviceId || undefined)}
-            disabled={uploading || permission === "requesting"}
-            className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            ● Start recording
-          </button>
-        )}
+      {isIdle && (
+        <>
+          {/* Row 1: start recording + mic/course selection */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => requestMicAndStart(selectedDeviceId || undefined)} disabled={uploading || permission === "requesting"}>
+              ● Start recording
+            </Button>
 
-        {(recordingState === "recording" || recordingState === "paused") && (
-          <>
-            <span className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-sm text-white/80">
-              {recordingState === "paused" ? "Paused" : "Recording"} — {mm}:{ss}
-            </span>
-            {recordingState === "recording" ? (
-              <button type="button" onClick={pauseRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
-                ❙❙ Pause
-              </button>
-            ) : (
-              <button type="button" onClick={resumeRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
-                ▶ Resume
-              </button>
+            {micDevices.length > 1 && (
+              <Select value={selectedDeviceId} onChange={(e) => setSelectedDeviceId(e.target.value)} aria-label="Microphone">
+                <option value="">Default microphone</option>
+                {micDevices.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>{d.label || "Microphone"}</option>
+                ))}
+              </Select>
             )}
-            <button type="button" onClick={stopRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-red-400/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10">
-              ■ Stop
-            </button>
-          </>
-        )}
 
-        {micDevices.length > 1 && recordingState === "idle" && (
-          <select
-            value={selectedDeviceId}
-            onChange={(e) => setSelectedDeviceId(e.target.value)}
-            aria-label="Microphone"
-            className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none focus:border-brand-blue-400"
-          >
-            <option value="">Default microphone</option>
-            {micDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>{d.label || "Microphone"}</option>
-            ))}
-          </select>
-        )}
+            {courses.length > 0 && (
+              <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course (optional)">
+                <option value="">No course</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+            )}
+          </div>
 
-        {courses.length > 0 && (
-          <select
-            value={courseId}
-            onChange={(e) => setCourseId(e.target.value)}
-            disabled={recordingState !== "idle"}
-            aria-label="Course (optional)"
-            className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none focus:border-brand-blue-400 disabled:opacity-60"
-          >
-            <option value="">No course</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        )}
-
-        <input
-          type="text"
-          value={lecturerName}
-          onChange={(e) => setLecturerName(e.target.value)}
-          placeholder="Lecturer (optional)"
-          disabled={recordingState !== "idle"}
-          className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none placeholder:text-white/30 focus:border-brand-blue-400 disabled:opacity-60"
-        />
-
-        {recordingState === "idle" && (
-          <>
-            <span className="text-sm text-white/40">or</span>
-            <label className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
-              Upload a file
+          {/* Row 2: lecturer field + upload an existing recording */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Input
+              type="text"
+              value={lecturerName}
+              onChange={(e) => setLecturerName(e.target.value)}
+              placeholder="Lecturer (optional)"
+            />
+            <label className={UPLOAD_LABEL_CLASSES}>
+              Upload recording
               <input
                 type="file"
                 accept="audio/webm,audio/mp4,audio/mpeg,audio/wav,audio/ogg,video/webm,video/mp4"
@@ -362,35 +348,48 @@ export default function LectureRecorder({ courses, userId }: { courses: Course[]
                 className="hidden"
               />
             </label>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
-      {permission === "denied" && <p className="mt-3 text-sm text-red-400" role="alert">{permissionError}</p>}
+      {isActive && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex h-control-md items-center gap-2 rounded-pill border border-white/15 px-3 text-sm text-white/80">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-pill ${recordingState === "recording" ? "animate-pulse bg-red-400" : "bg-white/40"}`}
+            />
+            {recordingState === "paused" ? "Paused" : "Recording"} — {mm}:{ss}
+          </span>
+          {recordingState === "recording" ? (
+            <Button variant="secondary" size="sm" onClick={pauseRecording}>❙❙ Pause</Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={resumeRecording}>▶ Resume</Button>
+          )}
+          <Button variant="danger" size="sm" onClick={stopRecording}>■ Stop</Button>
+        </div>
+      )}
+
+      {permission === "denied" && (
+        <div className="mt-3">
+          <ErrorMessage>{permissionError}</ErrorMessage>
+        </div>
+      )}
 
       {recordingState === "stopped" && previewUrl && (
-        <div className="mt-4 rounded-xl border border-white/10 p-4">
+        <Card padding="sm" className="mt-4">
           <p className="mb-2 text-sm text-white/60">Preview your recording ({mm}:{ss}) before saving:</p>
           <audio controls src={previewUrl} className="w-full" />
           <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={saveRecording}
-              disabled={uploading}
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              Save recording
-            </button>
-            <button type="button" onClick={discardRecording} disabled={uploading} className="inline-flex min-h-11 items-center justify-center rounded-full border border-red-400/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10 disabled:opacity-60">
-              Discard
-            </button>
+            <Button onClick={saveRecording} disabled={uploading}>Save recording</Button>
+            <Button variant="danger" onClick={deleteRecording} disabled={uploading}>Delete recording</Button>
           </div>
-        </div>
+        </Card>
       )}
 
       {uploading && (
         <div className="mt-4">
-          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="h-2 w-full overflow-hidden rounded-pill bg-white/10">
             <div className="h-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 transition-all" style={{ width: `${uploadProgress}%` }} />
           </div>
           <div className="mt-2 flex items-center justify-between">
@@ -402,22 +401,33 @@ export default function LectureRecorder({ courses, userId }: { courses: Course[]
         </div>
       )}
 
-      {error && <p className="mt-3 text-sm text-red-400" role="alert">{error}</p>}
+      {error && (
+        <div className="mt-3">
+          <ErrorMessage>{error}</ErrorMessage>
+        </div>
+      )}
 
-      <p className="mt-3 text-xs text-white/40">
-        This records audio from your selected microphone. To capture a video call or an
-        online lecture&apos;s own audio, you&apos;ll need your browser/OS&apos;s own
-        screen-and-audio-share permission — plain microphone recording can&apos;t capture
-        another app&apos;s sound.
-      </p>
-      <p className="mt-1 text-xs text-white/40">
-        Recording continues only while this page stays open and your browser/device allow
-        it — it does not continue in the background or while your screen is locked.
-      </p>
-      <p className="mt-1 text-xs text-white/40">
-        Recordings and uploads are capped at 500MB.
-        {usageBytes !== null && ` You're using ${formatBytes(usageBytes)} of ${formatBytes(FREE_TIER_STORAGE_LIMIT_BYTES)} shared storage.`}
-      </p>
-    </div>
+      {/* Recording limitations & permissions — one bounded, clearly readable
+          section, per the brief's own §6 ask, instead of loose paragraphs. */}
+      <Card padding="sm" className="mt-4 bg-white/[0.02]">
+        <p className="flex items-start gap-2 text-xs text-white/40">
+          <span aria-hidden="true">ℹ</span>
+          <span>
+            This records audio from your selected microphone. To capture a video call or an
+            online lecture&apos;s own audio, you&apos;ll need your browser/OS&apos;s own
+            screen-and-audio-share permission — plain microphone recording can&apos;t capture
+            another app&apos;s sound.
+          </span>
+        </p>
+        <p className="mt-2 text-xs text-white/40">
+          Recording continues only while this page stays open and your browser/device allow
+          it — it does not continue in the background or while your screen is locked.
+        </p>
+        <p className="mt-2 text-xs text-white/40">
+          Recordings and uploads are capped at 500MB.
+          {usageBytes !== null && ` You're using ${formatBytes(usageBytes)} of ${formatBytes(FREE_TIER_STORAGE_LIMIT_BYTES)} shared storage.`}
+        </p>
+      </Card>
+    </Card>
   );
 }

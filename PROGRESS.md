@@ -1900,6 +1900,58 @@ something that already existed.
       retrofitting `Modal` onto any existing `window.confirm()` call, and the final
       multi-width testing report (C7) — each its own future phase.
 
+## Nova UI/UX Consolidation Phase C4 — `/learning/lectures` redesign — ✅ DONE, live-verified (2026-11-16)
+Rewrote `LectureRecorder.tsx`'s JSX into the brief's own §6 layout spec (idle-state row
+1: Start recording + mic/course selects; row 2: lecturer field + upload; a dedicated
+recording/paused row; a bounded preview block; one clearly-readable info panel for
+permissions/limits) using the Phase C3 primitives — zero changes to any handler or the
+upload/registration logic itself. "Discard" renamed to "Delete recording" to match the
+brief's exact wording for that state.
+
+- [x] Found and fixed a real, pre-existing bug while live-testing the upload path (not
+      introduced by this phase): `next.config.ts`'s CSP `media-src` directive had no
+      `blob:`, so `getMediaDuration()`'s local blob-URL `<audio>` probe silently failed
+      on every uploaded file — confirmed via a real DB row showing `duration_seconds:
+      null`. Added `blob:` to `media-src` (mirroring the same pattern already used for
+      `script-src`/`connect-src`), rebuilt, re-tested: a 2-second test file now
+      correctly saves `duration_seconds: 2`.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] Live-verified end-to-end with disposable accounts: real file uploads register and
+      transcribe correctly through the new layout; permission-denied errors render in a
+      fixed slot without disrupting the rows above; the upload-trigger `<label>`'s
+      computed style (44px height, pill radius, 14px/600 text) matches a real
+      `secondary`/`md` `<Button>` exactly; zero horizontal overflow and correct stacking
+      at 375px.
+- [ ] **Not yet built**: floating-widget dismiss controls (C5), rolling the C3
+      primitives out across the other ~13 Learning Studio pages (C6), the final
+      multi-width testing report (C7).
+
+## Nova UI/UX Consolidation Phase C5 — Floating-widget dismiss controls — ✅ DONE, live-verified (2026-11-16)
+Added a small "✕" dismiss badge to both `WhatsAppButton.tsx` and `ChatWidget.tsx`'s
+floating trigger, per the brief's §8 "allow users to dismiss or minimise them where
+appropriate." Dismissing hides the widget via `sessionStorage` (not `localStorage`) —
+scoped to the current browser tab's session, so a visitor who dismisses it while reading
+one page doesn't lose the option to reach support entirely on some future visit.
+
+- [x] `WhatsAppButton.tsx` restructured: the outer `fixed` positioning div now wraps a
+      `relative` inner div containing the real `<a>` link plus the dismiss `<button>` as
+      siblings (not nested inside the `<a>`, which would be invalid HTML and would also
+      fire the WhatsApp link on every dismiss click via event bubbling) — the dismiss
+      handler calls `preventDefault()`/`stopPropagation()` explicitly, confirmed live:
+      clicking it does not navigate to WhatsApp.
+- [x] `ChatWidget.tsx`'s trigger gets the same badge, shown only while the panel is
+      closed (dismissing while a conversation is open isn't a sensible action — closing
+      the panel already un-blocks the page).
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified**: dismissing each widget removes it immediately, sets the
+      correct `sessionStorage` key, and survives a client-side navigation to a
+      different page (confirmed by checking `document.querySelector` directly on
+      `/pricing` after dismissing from `/`, not assumed). Confirmed the WhatsApp
+      dismiss click does not trigger the underlying `wa.me` link (URL unchanged after
+      the click) and the chat dismiss click does not open the conversation panel.
+- [ ] **Not yet built**: rolling the C3 primitives out across the other ~13 Learning
+      Studio pages (C6), the final multi-width testing report with screenshots (C7).
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
