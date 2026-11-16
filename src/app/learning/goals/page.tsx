@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import GoalsManager from "@/components/GoalsManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { Course, PersonalGoal } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Personal Goals" };
@@ -27,13 +28,11 @@ export default async function GoalsPage() {
   ]);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Personal Goals</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Set longer-term learning goals, separate from day-to-day assignments — optionally
-        tied to a course, with a target date if you want one.
-      </p>
+    <LearningPageLayout
+      title="Personal Goals"
+      description="Set longer-term learning goals, separate from day-to-day assignments — optionally tied to a course, with a target date if you want one."
+    >
       <GoalsManager initialGoals={goals ?? []} courses={courses ?? []} />
-    </div>
+    </LearningPageLayout>
   );
 }

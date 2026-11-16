@@ -1859,6 +1859,47 @@ the drawer now showing the same five groups instead of one flat list of 16.
       the new tokens out across existing pages (C6), and the final multi-width testing
       report (C7) — each its own future phase.
 
+## Nova UI/UX Consolidation Phase C3 — Core component library + shared page layout — ✅ DONE, live-verified (2026-11-16)
+Sized this precisely before building, not by guesswork: the input-field Tailwind string
+appears **98 times** across the app verbatim-or-near-verbatim, the error-message pattern
+**29 times**, and at least 5 Learning Studio pages hand-write the same title+description
+header markup. No modal/dialog existed anywhere — every destructive action uses a plain
+`window.confirm()` — so `Modal` is a genuinely new primitive, not a consolidation of
+something that already existed.
+
+- [x] New `src/components/ui/`: `Button` (3 variants — primary/secondary/danger, all
+      three already existing looks just named, not redesigned — × 3 sizes, renders a
+      `<Link>` when given `href`, a `<button>` otherwise), `IconButton`, `Card`,
+      `Input`/`Select`/`Textarea`, `SectionHeader`, `EmptyState`, `LoadingState`,
+      `ErrorMessage`, `StatusBadge` (generic — reads whatever `{ label, color }` map the
+      caller already has, e.g. `DOCUMENT_STATUS_LABELS` in `src/lib/learning.ts`, rather
+      than owning a second copy of the status vocabulary), and `Modal` (focus-trapped,
+      closes on Escape/backdrop click, returns focus to the triggering element on close
+      — the overlay shape reuses Phase C2's own sidebar-drawer pattern rather than
+      inventing a fourth one).
+- [x] New `src/components/LearningPageLayout.tsx` — standardizes the title+description+
+      content shape every page already hand-writes. Applied to 2 pages this phase
+      (`/learning/goals`, `/learning/lectures`) as a live proof, not rolled out
+      everywhere yet (that's explicitly C6's job, not implied by building the primitive).
+- [x] `/learning/lectures` additionally picked up `Card`/`EmptyState`/`StatusBadge` for
+      its lecture list — a small, deliberate radius consolidation along the way
+      (`rounded-xl` → the new shared `rounded-card`), not a silent accident.
+- [x] **`npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.**
+- [x] **Live-verified** with a disposable account: both migrated pages render
+      identically to their pre-C3 appearance at 1440px, and with zero horizontal
+      overflow at 375px. Rendered every `Button` variant × size, all 3 `StatusBadge`
+      states, and a real interactive `Modal` via a temporary scratch component (deleted
+      immediately after, confirmed via `git status` before moving on) — confirmed live,
+      not assumed: `Tab` cycles only between the modal's own two buttons and wraps
+      correctly (a real focus trap, not just CSS), `Escape` closes it and returns focus
+      to the exact button that opened it.
+- [ ] **Not yet built**: the `/learning/lectures` full redesign per the brief's own §6
+      layout spec (C4 — this phase only put that one page onto `LearningPageLayout`,
+      nothing else about its structure changed), floating-widget dismiss controls (C5),
+      rolling the new primitives out across the other ~13 Learning Studio pages (C6),
+      retrofitting `Modal` onto any existing `window.confirm()` call, and the final
+      multi-width testing report (C7) — each its own future phase.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

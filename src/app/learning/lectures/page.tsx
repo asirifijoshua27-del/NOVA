@@ -5,6 +5,10 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import LectureRecorder from "@/components/LectureRecorder";
+import LearningPageLayout from "@/components/LearningPageLayout";
+import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import StatusBadge from "@/components/ui/StatusBadge";
 import { DOCUMENT_STATUS_LABELS, type Course, type LectureRecording } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "My Lectures" };
@@ -28,41 +32,30 @@ export default async function LecturesPage() {
   ]);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">My Lectures</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Record a lecture right here, or upload an existing recording — a transcript is
-        generated automatically, and you can ask for an AI summary afterward.
-      </p>
-
-      <div className="mt-6">
-        <LectureRecorder courses={courses ?? []} userId={user.id} />
-      </div>
+    <LearningPageLayout
+      title="My Lectures"
+      description="Record a lecture right here, or upload an existing recording — a transcript is generated automatically, and you can ask for an AI summary afterward."
+    >
+      <LectureRecorder courses={courses ?? []} userId={user.id} />
 
       <div className="mt-6 space-y-3">
-        {(!lectures || lectures.length === 0) && (
-          <p className="text-sm text-white/50">No lectures yet — record or upload your first one above.</p>
-        )}
+        {(!lectures || lectures.length === 0) && <EmptyState message="No lectures yet — record or upload your first one above." />}
         {lectures?.map((l) => (
-          <Link
-            key={l.id}
-            href={`/learning/lectures/${l.id}`}
-            className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 hover:border-brand-purple-400/40"
-          >
-            <div>
-              <p className="font-semibold">{l.file_name}</p>
-              <p className="mt-1 text-xs text-white/50">
-                {new Date(l.created_at).toLocaleString()}
-                {l.lecturer_name && ` · ${l.lecturer_name}`}
-                {l.duration_seconds != null && ` · ${Math.floor(l.duration_seconds / 60)}:${String(l.duration_seconds % 60).padStart(2, "0")}`}
-              </p>
-            </div>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${DOCUMENT_STATUS_LABELS[l.status].color}`}>
-              {DOCUMENT_STATUS_LABELS[l.status].label}
-            </span>
+          <Link key={l.id} href={`/learning/lectures/${l.id}`} className="block">
+            <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3 hover:border-brand-purple-400/40">
+              <div>
+                <p className="font-semibold">{l.file_name}</p>
+                <p className="mt-1 text-xs text-white/50">
+                  {new Date(l.created_at).toLocaleString()}
+                  {l.lecturer_name && ` · ${l.lecturer_name}`}
+                  {l.duration_seconds != null && ` · ${Math.floor(l.duration_seconds / 60)}:${String(l.duration_seconds % 60).padStart(2, "0")}`}
+                </p>
+              </div>
+              <StatusBadge label={DOCUMENT_STATUS_LABELS[l.status].label} colorClassName={DOCUMENT_STATUS_LABELS[l.status].color} />
+            </Card>
           </Link>
         ))}
       </div>
-    </div>
+    </LearningPageLayout>
   );
 }
