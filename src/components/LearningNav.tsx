@@ -4,23 +4,49 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-const NAV_ITEMS = [
-  { href: "/learning/dashboard", label: "Overview" },
-  { href: "/learning/courses", label: "My Courses" },
-  { href: "/learning/notes", label: "My Notes" },
-  { href: "/learning/documents", label: "My Documents" },
-  { href: "/learning/lectures", label: "My Lectures" },
-  { href: "/learning/research", label: "AI Research & PDF" },
-  { href: "/learning/tutor", label: "AI Tutor" },
-  { href: "/learning/planner", label: "Study Planner" },
-  { href: "/learning/tasks", label: "Assignments" },
-  { href: "/learning/calendar", label: "Calendar" },
-  { href: "/learning/goals", label: "Personal Goals" },
-  { href: "/learning/habits", label: "Habits" },
-  { href: "/learning/budget", label: "Budget" },
-  { href: "/learning/classes", label: "Classes" },
-  { href: "/learning/institution", label: "Institution" },
-  { href: "/learning/profile", label: "Settings" },
+// Shared by the desktop sidebar (LearningSidebar.tsx) and this file's own
+// mobile drawer — one source of truth for the grouping, copied verbatim
+// from the brief's own §4 group names, not reinterpreted.
+export const NAV_GROUPS = [
+  {
+    label: "LEARNING",
+    items: [
+      { href: "/learning/dashboard", label: "Overview", icon: "🏠" },
+      { href: "/learning/courses", label: "My Courses", icon: "📘" },
+      { href: "/learning/notes", label: "My Notes", icon: "📝" },
+      { href: "/learning/documents", label: "My Documents", icon: "📄" },
+      { href: "/learning/lectures", label: "My Lectures", icon: "🎙" },
+    ],
+  },
+  {
+    label: "AI TOOLS",
+    items: [
+      { href: "/learning/research", label: "AI Research & PDF", icon: "🔎" },
+      { href: "/learning/tutor", label: "AI Tutor", icon: "🤖" },
+    ],
+  },
+  {
+    label: "PRODUCTIVITY",
+    items: [
+      { href: "/learning/planner", label: "Study Planner", icon: "🗓" },
+      { href: "/learning/tasks", label: "Assignments", icon: "✅" },
+      { href: "/learning/calendar", label: "Calendar", icon: "📅" },
+      { href: "/learning/goals", label: "Personal Goals", icon: "🎯" },
+      { href: "/learning/habits", label: "Habits", icon: "🔁" },
+      { href: "/learning/budget", label: "Budget", icon: "💰" },
+    ],
+  },
+  {
+    label: "INSTITUTION",
+    items: [
+      { href: "/learning/classes", label: "Classes", icon: "🏫" },
+      { href: "/learning/institution", label: "Institution", icon: "🏛" },
+    ],
+  },
+  {
+    label: "ACCOUNT",
+    items: [{ href: "/learning/profile", label: "Settings", icon: "⚙" }],
+  },
 ] as const;
 
 // The 5 most-used sections, shown in a fixed bottom bar on phones/tablet-portrait —
@@ -33,34 +59,17 @@ const PRIMARY_ITEMS = [
   { href: "/learning/profile", label: "Settings", icon: "⚙" },
 ] as const;
 
+// The >=lg pill row is gone — replaced by LearningSidebar.tsx (a real
+// left sidebar, per the UI/UX consolidation brief's own §4). This
+// component now only renders the phone/tablet-portrait nav: a drawer
+// trigger, the drawer itself (grouped, same data as the sidebar), and
+// the fixed bottom bar — all unchanged in mechanics from Phase M1.
 export default function LearningNav() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
     <>
-      {/* Tablet-landscape and desktop: the original pill row, unchanged. */}
-      <nav aria-label="Learning Studio sections" className="hidden flex-wrap gap-2 lg:flex">
-        {NAV_ITEMS.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition ${
-                active
-                  ? "bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-white"
-                  : "border border-white/15 text-white/70 hover:bg-white/10"
-              }`}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* Phone / tablet-portrait: a drawer trigger in place of the pill row. */}
       <div className="lg:hidden">
         <button
           type="button"
@@ -87,23 +96,31 @@ export default function LearningNav() {
                 ✕
               </button>
             </div>
-            <div className="mt-4 flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
-                const active = pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setDrawerOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex h-11 items-center rounded-lg px-3 text-sm font-medium transition ${
-                      active ? "bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-white" : "text-white/80 hover:bg-white/10"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
+            <div className="mt-4 flex flex-col gap-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.label}>
+                  <p className="px-3 text-xs font-semibold tracking-wide text-white/40">{group.label}</p>
+                  <div className="mt-1 flex flex-col gap-1">
+                    {group.items.map((item) => {
+                      const active = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setDrawerOpen(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={`flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition ${
+                            active ? "bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-white" : "text-white/80 hover:bg-white/10"
+                          }`}
+                        >
+                          <span aria-hidden="true">{item.icon}</span>
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

@@ -25,6 +25,59 @@
   --color-brand-purple-500: #7c5cff;
   --color-brand-purple-400: #9b82ff;
   --color-brand-gold-400: #f2c14e;
+
+  /* --- Design tokens (UI/UX consolidation, Phase C1) ---------------------
+     Documented categories the brief asked for, generated as real Tailwind
+     utilities (Tailwind v4 turns --spacing-lg into a `p/m/gap-lg` utility,
+     --radius-card into `rounded-card`, etc. — the same mechanism already
+     powering the color tokens above). Colors/typography scale/card-surface
+     are already consistent app-wide (confirmed by audit) and are
+     deliberately left untouched here; later phases migrate existing call
+     sites onto these tokens through real components, not a find/replace. */
+
+  /* Spacing scale — section/page rhythm, not every arbitrary gap.
+     Named --spacing-section-* (NOT --spacing-xs/sm/md/lg/xl/2xl): those
+     exact suffixes are already used by Tailwind's own --container-* scale
+     (max-w-xs/sm/md/lg/xl/2xl) and would silently win over it — confirmed
+     live the hard way (every max-w-xs..2xl in the app rendered at 8-48px
+     instead of its real size the moment those names were added) before
+     being caught and fixed here; this name has no such collision. */
+  --spacing-section-xs: 0.5rem;    /* 8px */
+  --spacing-section-sm: 0.75rem;   /* 12px */
+  --spacing-section-md: 1rem;      /* 16px */
+  --spacing-section-lg: 1.5rem;    /* 24px */
+  --spacing-section-xl: 2rem;      /* 32px */
+  --spacing-section-2xl: 3rem;     /* 48px */
+
+  /* Radii — one documented scale, each mapped to a stated purpose. */
+  --radius-control: 0.5rem;  /* inputs, small controls */
+  --radius-card: 1rem;       /* cards */
+  --radius-pill: 9999px;     /* buttons/badges/nav pills */
+
+  /* Control sizes — the fix for "misaligned buttons"/inconsistent heights.
+     Tailwind v4 has no separate --height-*/--width-* theme namespace (height
+     and width utilities are both generated from the shared --spacing-*
+     namespace, confirmed by reading node_modules/tailwindcss/theme.css
+     rather than assumed) — so these live under --spacing-control-* and
+     automatically produce h-control-md, w-control-md, p-control-md, etc.
+     all from one definition. */
+  --spacing-control-sm: 2.25rem;  /* 36px — compact/icon buttons */
+  --spacing-control-md: 2.75rem;  /* 44px — standard buttons/inputs; meets the touch-target minimum */
+  --spacing-control-lg: 3.25rem;  /* 52px — primary page CTAs */
+
+  /* Page content widths — documented, not just repeated per page.
+     max-w-* utilities come from Tailwind's own --container-* namespace
+     (confirmed in node_modules/tailwindcss/theme.css, not assumed), so
+     these are added there rather than under a made-up namespace that
+     wouldn't generate a max-w-* class at all. Named additions alongside
+     the existing numeric scale (max-w-5xl etc. keep working unchanged). */
+  --container-narrow: 42rem;    /* forms, single-column reading */
+  --container-standard: 64rem;  /* Learning Studio pages */
+  --container-wide: 72rem;      /* marketing/dashboard pages */
+
+  /* Shadows — the app currently only uses ad-hoc shadow-lg/shadow-xl. */
+  --shadow-card: 0 10px 30px -10px rgb(0 0 0 / 0.4);
+  --shadow-floating: 0 20px 40px -15px rgb(0 0 0 / 0.5);
 }
 
 body {
@@ -43,6 +96,22 @@ body {
 .card-surface {
   background: linear-gradient(160deg, var(--color-brand-navy-800), var(--color-brand-navy-900));
   border: 1px solid rgba(124, 92, 255, 0.18);
+}
+
+/* Learning Studio sidebar (Phase C2): LearningSidebar.tsx toggles
+   [data-learning-sidebar] on <html>; the content column
+   (src/app/learning/layout.tsx) just carries a plain [data-learning-content]
+   attribute, with no JS of its own — plain CSS, not a Tailwind arbitrary-
+   selector utility, since this couples two components that don't share a
+   React parent/child relationship. Below lg the sidebar is hidden entirely
+   (LearningSidebar.tsx itself is lg:flex), so no margin is applied there. */
+@media (min-width: 1024px) {
+  [data-learning-content] {
+    margin-left: 15rem; /* matches the sidebar's own w-60 */
+  }
+  html[data-learning-sidebar="collapsed"] [data-learning-content] {
+    margin-left: 4rem; /* matches the sidebar's own w-16 */
+  }
 }
 
 select option {

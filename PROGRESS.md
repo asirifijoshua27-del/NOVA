@@ -1758,6 +1758,107 @@ split the brief into phases — **only Phase M1 is built so far**.
       final cross-device testing report (M5) — each is its own future phase per the
       approved plan.
 
+## Nova UI/UX Consolidation Phase C1 — Design tokens + global header redesign — ✅ DONE, live-verified (2026-11-16)
+User (as a senior UI/UX reviewer) asked for a full design-system consolidation across
+the whole app — audited first, not patched blindly. Confirmed real, measured
+inconsistencies: 10 different `max-w-*` values, 6 different border-radius values, 15+
+distinct button/input padding combinations, and zero shared component primitives (every
+button/card is a copy-pasted Tailwind string). Colors and Learning Studio heading sizes
+turned out to already be consistent — reported honestly rather than "fixing" what wasn't
+broken. This phase **supersedes the desktop side** of the earlier mobile brief's
+"Phase M1" nav work — that phase's mobile drawer/bottom-bar stays; the still-unbuilt
+desktop sidebar (this consolidation's own §4) comes in the next phase, C2.
+
+- [x] **Caught two of my own wrong assumptions before they shipped broken**, by reading
+      Tailwind v4's actual bundled source (`node_modules/tailwindcss/theme.css`) instead
+      of guessing its theme-key naming convention:
+      1. There is no `--height-*`/`--width-*` theme namespace in Tailwind v4 — `h-*`/
+         `w-*` utilities both come from the shared `--spacing-*` namespace. Fixed by
+         defining control sizes as `--spacing-control-sm/md/lg` instead of separate
+         height/width tokens.
+      2. `max-w-*` utilities come from `--container-*`, not a made-up
+         `--content-width-*` name. Fixed by renaming to `--container-narrow/standard/
+         wide` (added alongside Tailwind's existing numeric scale, not replacing it).
+      Verified both fixes by building and grepping the real compiled CSS output for the
+      generated class rules (`h-control-md{height:2.75rem}` etc.), not by assuming the
+      mechanism works.
+- [x] **A third, more serious one — this one genuinely shipped and broke a real page,
+      caught from the user's own screenshot of a nearly-illegible `/learning/research/
+      new` (2026-11-16)**: the generic "section rhythm" spacing scale
+      (`--spacing-xs/sm/md/lg/xl/2xl`) used the exact same suffix names as Tailwind's
+      own `--container-*` scale that `max-w-xs/sm/md/lg/xl/2xl` read from — and
+      Tailwind resolved those `max-w-*` classes against my 8-48px spacing values
+      instead of the real 20-42rem container widths, sitewide, for every one of the
+      ~48 call sites using those six `max-w-*` classes app-wide, not just the page the
+      user happened to screenshot. Fixed by renaming to `--spacing-section-xs/sm/md/
+      lg/xl/2xl` (a name with no existing Tailwind suffix to collide with) and
+      confirmed live: the broken page's content column, previously 48px wide with text
+      wrapping one character per line, now correctly measures 672px
+      (`getBoundingClientRect()`, not a screenshot guess) and renders normally.
+- [x] Added documented tokens for spacing rhythm, radii (`control`/`card`/`pill`),
+      control sizes, page-content widths, and shadows to `globals.css`'s existing
+      `@theme inline` block — the already-consistent color system and `card-surface`
+      class are untouched; no existing page was migrated onto the new tokens yet (that's
+      C3/C6, through real components, not a find-and-replace across the app).
+- [x] **`Navbar.tsx` redesigned**: desktop (`≥lg`) is now an explicit 3-column CSS grid
+      (logo / centered links / actions) instead of a flex row, which is what actually
+      prevents links from wrapping unpredictably at in-between widths — a flex row with
+      a growing link list can wrap; a grid's three zones can't bleed into each other.
+      Mobile menu button bumped to a real 44×44px touch target via the new
+      `h-control-md`/`w-control-md` tokens.
+- [x] **`npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.**
+- [x] **Live-verified** in the browser pane at every width the brief names: 1024px,
+      1440px, 1920px (desktop grid: 3 real, non-overlapping columns measured via
+      `getBoundingClientRect`, zero horizontal overflow) and 375px/390px/430px (zero
+      overflow, a real 44×44px menu button, the mobile drawer opens and lists every
+      link correctly — unchanged from before). Confirmed existing nav links/cart/login/
+      Get Started all still point to the right routes.
+- [ ] **Not yet built**: the Learning Studio desktop sidebar (C2), the shared component
+      library + page layout (C3), the `/learning/lectures` redesign (C4), floating-
+      widget dismiss controls (C5), rolling the new tokens out across existing pages
+      (C6), and the final multi-width testing report (C7) — each its own future phase.
+
+## Nova UI/UX Consolidation Phase C2 — Learning Studio desktop sidebar + mobile nav regrouping — ✅ DONE, live-verified (2026-11-16)
+Replaced the Learning Studio's `>=lg` horizontal pill row with a real left sidebar, per
+the brief's own §4 and its exact named groups (LEARNING / AI TOOLS / PRODUCTIVITY /
+INSTITUTION / ACCOUNT) — copied verbatim, not reinterpreted. Phase M1's mobile drawer and
+fixed bottom bar from the earlier mobile-support brief stay as the `<lg` pattern, with
+the drawer now showing the same five groups instead of one flat list of 16.
+
+- [x] `src/components/LearningNav.tsx`: the old `>=lg` pill `<nav>` block is gone
+      entirely; `NAV_ITEMS` restructured into exported `NAV_GROUPS` (shared with the new
+      sidebar, one source of truth); the mobile drawer now renders grouped headers +
+      rows instead of one flat list — same links, same mechanics, new grouping only.
+- [x] New `src/components/LearningSidebar.tsx`: `fixed left-0 top-16 bottom-0` (`top-16`
+      chosen to clear the site's own sticky header — confirmed by measuring its real
+      rendered height live, not guessed), `lg:flex`/`hidden` below that. A collapse
+      toggle shrinks it from `w-60` to `w-16` (icon-only, `title` attribute for a11y),
+      persisted in `localStorage` (a per-browser convenience, not account data — no new
+      table). Active route highlighted with the existing gradient treatment.
+- [x] **Cross-component coupling done via plain CSS, not React state or an unverified
+      Tailwind arbitrary-selector trick**: the sidebar and the content column it sits
+      beside aren't parent/child, so the collapse toggle mirrors its state onto `<html
+      data-learning-sidebar="collapsed|expanded">`, and `globals.css` carries two plain
+      `@media (min-width: 1024px)` rules keying off that attribute to set the content
+      column's `margin-left` (`15rem` expanded / `4rem` collapsed, matching the
+      sidebar's own width exactly) — the content column itself (`src/app/learning/
+      layout.tsx`) just carries a static `data-learning-content` attribute, no JS.
+- [x] **`npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.**
+- [x] **Live-verified** with a disposable account: at 1024/1440/1920px the sidebar
+      renders all 5 groups and 16 links, the active link highlights correctly across
+      multiple pages, the collapse toggle works and the collapsed state survives both a
+      client-side navigation and a full page reload (confirmed via direct
+      `localStorage`/attribute reads, not assumed), the content column's left edge
+      exactly matches the sidebar's right edge at both widths (`getBoundingClientRect`),
+      and clicking through sidebar links (Overview → My Lectures → My Documents) all
+      navigated correctly. At 375/390/430/768px: no sidebar rendered, zero horizontal
+      overflow, the drawer now shows the 5 grouped headers with all 16 links, and the
+      fixed bottom bar is unchanged (Overview/Lectures/Documents/AI Tutor/Settings).
+- [ ] **Not yet built**: the shared component library + page layout (C3), the
+      `/learning/lectures` redesign (C4), floating-widget dismiss controls (C5), rolling
+      the new tokens out across existing pages (C6), and the final multi-width testing
+      report (C7) — each its own future phase.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
