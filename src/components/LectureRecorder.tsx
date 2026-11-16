@@ -3,82 +3,236 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Course } from "@/lib/learning";
+import { uploadLectureFile, getStorageUsageBytes, FREE_TIER_STORAGE_LIMIT_BYTES, type LectureUploadHandle } from "@/lib/lectureUpload";
+import { saveDraft, loadDraft, clearDraft, type LectureDraft } from "@/lib/lectureRecordingDraft";
 
-async function uploadLecture(file: Blob, fileName: string, mimeType: string, courseId: string) {
-  const formData = new FormData();
-  formData.append("file", file, fileName);
-  formData.append("fileName", fileName);
-  if (courseId) formData.append("courseId", courseId);
+type PermissionState = "idle" | "requesting" | "granted" | "denied";
+type RecordingState = "idle" | "recording" | "paused" | "stopped";
 
-  const res = await fetch("/api/learning/lectures", { method: "POST", body: formData });
+async function registerLecture(params: {
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  durationSeconds: number | null;
+  courseId: string;
+  lecturerName: string;
+}) {
+  const res = await fetch("/api/learning/lectures", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? "Could not upload this recording.");
+  if (!res.ok) throw new Error(data.error ?? "Could not save this recording.");
   return data.id as string;
 }
 
-export default function LectureRecorder({ courses }: { courses: Course[] }) {
+// Best-effort client-side duration read for an uploaded file (recorded audio
+// already tracks its own elapsed seconds via the on-screen timer) — a 5s
+// timeout keeps a slow/broken media element from blocking the upload.
+function getMediaDuration(file: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement("audio");
+    const done = (value: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    const timeout = setTimeout(() => done(null), 5000);
+    el.addEventListener("loadedmetadata", () => {
+      clearTimeout(timeout);
+      done(Number.isFinite(el.duration) ? Math.round(el.duration) : null);
+    });
+    el.addEventListener("error", () => {
+      clearTimeout(timeout);
+      done(null);
+    });
+    el.src = url;
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)}GB`;
+  return `${Math.round(bytes / 1024 / 1024)}MB`;
+}
+
+export default function LectureRecorder({ courses, userId }: { courses: Course[]; userId: string }) {
   const router = useRouter();
   const [courseId, setCourseId] = useState("");
-  const [recording, setRecording] = useState(false);
+  const [lecturerName, setLecturerName] = useState("");
+
+  const [permission, setPermission] = useState<PermissionState>("idle");
+  const [permissionError, setPermissionError] = useState("");
+  const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
+
+  const [recordingState, setRecordingState] = useState<RecordingState>("idle");
   const [seconds, setSeconds] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewMimeType, setPreviewMimeType] = useState("audio/webm");
+
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState("");
 
+  const [usageBytes, setUsageBytes] = useState<number | null>(null);
+  const [recoverable, setRecoverable] = useState<LectureDraft | null>(null);
+
+  const streamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const finalBlobRef = useRef<Blob | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const uploadHandleRef = useRef<LectureUploadHandle | null>(null);
 
   useEffect(() => {
+    getStorageUsageBytes().then(setUsageBytes).catch(() => setUsageBytes(null));
+    loadDraft().then((draft) => {
+      if (draft && draft.chunks.length > 0) setRecoverable(draft);
+    });
+    navigator.mediaDevices
+      ?.enumerateDevices?.()
+      .then((devices) => setMicDevices(devices.filter((d) => d.kind === "audioinput")))
+      .catch(() => {});
+
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
-  async function startRecording() {
+  function startTimer() {
+    timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+  }
+  function stopTimer() {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+  }
+
+  async function requestMicAndStart(deviceId?: string) {
     setError("");
+    setPermission("requesting");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+      });
+      setPermission("granted");
+      streamRef.current = stream;
+
+      // Device labels are only populated after a permission grant — refresh
+      // the list now so the <select> shows real names, not blank entries.
+      navigator.mediaDevices
+        .enumerateDevices()
+        .then((devices) => setMicDevices(devices.filter((d) => d.kind === "audioinput")))
+        .catch(() => {});
+
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
-      };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        setUploading(true);
-        try {
-          const id = await uploadLecture(blob, `recording-${Date.now()}.webm`, blob.type, courseId);
-          router.push(`/learning/lectures/${id}`);
-          router.refresh();
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Could not upload this recording.");
-          setUploading(false);
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
+          saveDraft({ chunks: [...chunksRef.current], mimeType: recorder.mimeType || "audio/webm", seconds, savedAt: Date.now() });
         }
       };
-      recorder.start();
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        finalBlobRef.current = blob;
+        setPreviewMimeType(recorder.mimeType || "audio/webm");
+        setPreviewUrl(URL.createObjectURL(blob));
+        setRecordingState("stopped");
+      };
+      recorder.start(10000); // periodic chunks for the IndexedDB recovery snapshot
       mediaRecorderRef.current = recorder;
-      setRecording(true);
+      setRecordingState("recording");
       setSeconds(0);
-      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
-    } catch {
-      setError("Couldn't access your microphone — check your browser's permission for this site.");
+      startTimer();
+    } catch (err) {
+      setPermission("denied");
+      setPermissionError(
+        err instanceof Error && err.name === "NotFoundError"
+          ? "No microphone was found on this device."
+          : "Couldn't access your microphone — check your browser's permission for this site.",
+      );
     }
   }
 
+  function pauseRecording() {
+    mediaRecorderRef.current?.pause();
+    setRecordingState("paused");
+    stopTimer();
+  }
+  function resumeRecording() {
+    mediaRecorderRef.current?.resume();
+    setRecordingState("recording");
+    startTimer();
+  }
   function stopRecording() {
     mediaRecorderRef.current?.stop();
-    setRecording(false);
-    if (timerRef.current) clearInterval(timerRef.current);
+    stopTimer();
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
+  function discardRecording() {
+    if (!window.confirm("Discard this recording? This can't be undone.")) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    finalBlobRef.current = null;
+    setPreviewUrl("");
+    setRecordingState("idle");
+    setSeconds(0);
+    clearDraft();
+  }
+
+  async function discardRecoverable() {
+    setRecoverable(null);
+    await clearDraft();
+  }
+  function restoreRecoverable() {
+    if (!recoverable) return;
+    const blob = new Blob(recoverable.chunks, { type: recoverable.mimeType });
+    finalBlobRef.current = blob;
+    setPreviewMimeType(recoverable.mimeType);
+    setPreviewUrl(URL.createObjectURL(blob));
+    setSeconds(recoverable.seconds);
+    setRecordingState("stopped");
+    setRecoverable(null);
+  }
+
+  async function uploadAndRegister(file: Blob, fileName: string, mimeType: string, durationSeconds: number | null) {
     setError("");
+
+    if (usageBytes !== null && usageBytes + file.size > FREE_TIER_STORAGE_LIMIT_BYTES) {
+      setError(
+        `This would exceed the shared ${formatBytes(FREE_TIER_STORAGE_LIMIT_BYTES)} storage limit (currently using ${formatBytes(usageBytes)}). Delete an old lecture or document first.`,
+      );
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+
     try {
-      const id = await uploadLecture(file, file.name, file.type, courseId);
+      const storagePath = await new Promise<string>((resolve, reject) => {
+        uploadLectureFile(file, fileName, mimeType, userId, {
+          onProgress: setUploadProgress,
+          onError: (message) => reject(new Error(message)),
+          onSuccess: (path) => resolve(path),
+        }).then((handle) => {
+          uploadHandleRef.current = handle;
+        });
+      });
+
+      const id = await registerLecture({
+        storagePath,
+        fileName,
+        mimeType,
+        fileSizeBytes: file.size,
+        durationSeconds,
+        courseId,
+        lecturerName,
+      });
+
+      await clearDraft();
       router.push(`/learning/lectures/${id}`);
       router.refresh();
     } catch (err) {
@@ -87,38 +241,97 @@ export default function LectureRecorder({ courses }: { courses: Course[] }) {
     }
   }
 
+  function cancelUpload() {
+    uploadHandleRef.current?.cancel();
+    uploadHandleRef.current = null;
+    setUploading(false);
+    setUploadProgress(0);
+  }
+
+  async function saveRecording() {
+    if (!finalBlobRef.current) return;
+    await uploadAndRegister(finalBlobRef.current, `recording-${Date.now()}.webm`, previewMimeType, seconds);
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const duration = await getMediaDuration(file);
+    await uploadAndRegister(file, file.name, file.type, duration);
+  }
+
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
 
   return (
     <div className="card-surface rounded-2xl p-5">
+      {recoverable && (
+        <div className="mb-4 rounded-xl border border-yellow-400/30 bg-yellow-400/10 p-3 text-sm">
+          <p className="text-yellow-200">A recording from an interrupted session was found in this browser.</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={restoreRecoverable} className="inline-flex min-h-11 items-center rounded-full bg-yellow-400/20 px-3 text-xs font-semibold text-yellow-100 hover:bg-yellow-400/30">
+              Recover it
+            </button>
+            <button type="button" onClick={discardRecoverable} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs text-white/70 hover:bg-white/10">
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
-        {!recording ? (
+        {recordingState === "idle" && (
           <button
             type="button"
-            onClick={startRecording}
-            disabled={uploading}
-            className="rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            onClick={() => requestMicAndStart(selectedDeviceId || undefined)}
+            disabled={uploading || permission === "requesting"}
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
           >
             ● Start recording
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={stopRecording}
-            className="rounded-full border border-red-400/40 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-400/10"
+        )}
+
+        {(recordingState === "recording" || recordingState === "paused") && (
+          <>
+            <span className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-sm text-white/80">
+              {recordingState === "paused" ? "Paused" : "Recording"} — {mm}:{ss}
+            </span>
+            {recordingState === "recording" ? (
+              <button type="button" onClick={pauseRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
+                ❙❙ Pause
+              </button>
+            ) : (
+              <button type="button" onClick={resumeRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
+                ▶ Resume
+              </button>
+            )}
+            <button type="button" onClick={stopRecording} className="inline-flex min-h-11 items-center justify-center rounded-full border border-red-400/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10">
+              ■ Stop
+            </button>
+          </>
+        )}
+
+        {micDevices.length > 1 && recordingState === "idle" && (
+          <select
+            value={selectedDeviceId}
+            onChange={(e) => setSelectedDeviceId(e.target.value)}
+            aria-label="Microphone"
+            className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none focus:border-brand-blue-400"
           >
-            ■ Stop ({mm}:{ss})
-          </button>
+            <option value="">Default microphone</option>
+            {micDevices.map((d) => (
+              <option key={d.deviceId} value={d.deviceId}>{d.label || "Microphone"}</option>
+            ))}
+          </select>
         )}
 
         {courses.length > 0 && (
           <select
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
-            disabled={recording}
+            disabled={recordingState !== "idle"}
             aria-label="Course (optional)"
-            className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none focus:border-brand-blue-400 disabled:opacity-60"
+            className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none focus:border-brand-blue-400 disabled:opacity-60"
           >
             <option value="">No course</option>
             {courses.map((c) => (
@@ -127,25 +340,83 @@ export default function LectureRecorder({ courses }: { courses: Course[] }) {
           </select>
         )}
 
-        <span className="text-sm text-white/40">or</span>
+        <input
+          type="text"
+          value={lecturerName}
+          onChange={(e) => setLecturerName(e.target.value)}
+          placeholder="Lecturer (optional)"
+          disabled={recordingState !== "idle"}
+          className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 text-sm outline-none placeholder:text-white/30 focus:border-brand-blue-400 disabled:opacity-60"
+        />
 
-        <label className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10">
-          Upload a file
-          <input
-            type="file"
-            accept="audio/webm,audio/mp4,audio/mpeg,audio/wav,audio/ogg"
-            onChange={handleFileUpload}
-            disabled={recording || uploading}
-            className="hidden"
-          />
-        </label>
+        {recordingState === "idle" && (
+          <>
+            <span className="text-sm text-white/40">or</span>
+            <label className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/10">
+              Upload a file
+              <input
+                type="file"
+                accept="audio/webm,audio/mp4,audio/mpeg,audio/wav,audio/ogg,video/webm,video/mp4"
+                onChange={handleFileUpload}
+                disabled={uploading}
+                className="hidden"
+              />
+            </label>
+          </>
+        )}
       </div>
 
-      {uploading && <p className="mt-3 text-sm text-white/60">Uploading and transcribing — this can take a few seconds…</p>}
+      {permission === "denied" && <p className="mt-3 text-sm text-red-400" role="alert">{permissionError}</p>}
+
+      {recordingState === "stopped" && previewUrl && (
+        <div className="mt-4 rounded-xl border border-white/10 p-4">
+          <p className="mb-2 text-sm text-white/60">Preview your recording ({mm}:{ss}) before saving:</p>
+          <audio controls src={previewUrl} className="w-full" />
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={saveRecording}
+              disabled={uploading}
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              Save recording
+            </button>
+            <button type="button" onClick={discardRecording} disabled={uploading} className="inline-flex min-h-11 items-center justify-center rounded-full border border-red-400/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10 disabled:opacity-60">
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {uploading && (
+        <div className="mt-4">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 transition-all" style={{ width: `${uploadProgress}%` }} />
+          </div>
+          <div className="mt-2 flex items-center justify-between">
+            <p className="text-sm text-white/60">Uploading — {uploadProgress.toFixed(0)}%</p>
+            <button type="button" onClick={cancelUpload} className="inline-flex min-h-11 items-center px-2 text-xs font-semibold text-red-300 hover:underline">
+              Cancel upload
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && <p className="mt-3 text-sm text-red-400" role="alert">{error}</p>}
+
       <p className="mt-3 text-xs text-white/40">
-        Recordings are capped at 20MB (about 20-30 minutes in the browser's own compressed
-        format). Longer lectures need splitting for now.
+        This records audio from your selected microphone. To capture a video call or an
+        online lecture&apos;s own audio, you&apos;ll need your browser/OS&apos;s own
+        screen-and-audio-share permission — plain microphone recording can&apos;t capture
+        another app&apos;s sound.
+      </p>
+      <p className="mt-1 text-xs text-white/40">
+        Recording continues only while this page stays open and your browser/device allow
+        it — it does not continue in the background or while your screen is locked.
+      </p>
+      <p className="mt-1 text-xs text-white/40">
+        Recordings and uploads are capped at 500MB.
+        {usageBytes !== null && ` You're using ${formatBytes(usageBytes)} of ${formatBytes(FREE_TIER_STORAGE_LIMIT_BYTES)} shared storage.`}
       </p>
     </div>
   );

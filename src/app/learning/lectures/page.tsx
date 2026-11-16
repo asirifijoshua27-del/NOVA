@@ -36,7 +36,7 @@ export default async function LecturesPage() {
       </p>
 
       <div className="mt-6">
-        <LectureRecorder courses={courses ?? []} />
+        <LectureRecorder courses={courses ?? []} userId={user.id} />
       </div>
 
       <div className="mt-6 space-y-3">
@@ -51,7 +51,11 @@ export default async function LecturesPage() {
           >
             <div>
               <p className="font-semibold">{l.file_name}</p>
-              <p className="mt-1 text-xs text-white/50">{new Date(l.created_at).toLocaleString()}</p>
+              <p className="mt-1 text-xs text-white/50">
+                {new Date(l.created_at).toLocaleString()}
+                {l.lecturer_name && ` · ${l.lecturer_name}`}
+                {l.duration_seconds != null && ` · ${Math.floor(l.duration_seconds / 60)}:${String(l.duration_seconds % 60).padStart(2, "0")}`}
+              </p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${DOCUMENT_STATUS_LABELS[l.status].color}`}>
               {DOCUMENT_STATUS_LABELS[l.status].label}

@@ -27,7 +27,10 @@ export default function LearningLayout({ children }: { children: React.ReactNode
   if (!isSupabaseConfigured()) return <SupabaseSetupNotice />;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    // pb-24 clears the fixed bottom nav (LearningNav.tsx) on phones/tablet-
+    // portrait, where it's shown — lg:pb-10 drops back to the plain desktop
+    // padding once that bar is hidden (lg:hidden).
+    <div className="mx-auto max-w-5xl px-4 pt-10 pb-24 sm:px-6 lg:pb-10">
       <Suspense fallback={<ChromeSkeleton />}>
         <LearningChrome />
       </Suspense>

@@ -1624,6 +1624,140 @@ Phase 8a security hardening.
       preview environment, a separate, expected limitation of the Browser pane itself,
       not of this app).
 
+## Nova Lecture Capture Phase 2a — Recording UX + ingestion architecture — ✅ DONE, live-verified (2026-11-16)
+User sent an 11-section brief to turn Lecture Capture into a full AI-powered lecture
+learning system (better recording controls, no more 20MB cap, timestamped transcripts,
+AI notes/flashcards/quizzes, a lecture chat, a real library, PDF export, credits).
+Audited the existing feature, live-verified the new architecture before building (same
+discipline as every other AI-provider decision this session), then split the brief into
+phases (2a-2g) — **only Phase 2a is built so far**; each later phase gets its own plan.
+
+- [x] **Live-verified: Gemini's File API removes the old 20MB ceiling for free, zero new
+      signup.** Uploaded a real synthetic 3-segment lecture WAV via `ai.files.upload()`
+      against the production `GEMINI_API_KEY`, polled to `ACTIVE`, asked for `[mm:ss]`
+      timestamped segments — got back accurate, well-aligned output, no billing/quota
+      error. Confirmed via Google's own docs: 2GB/file, 20GB/project, free, 48h
+      expiration (a processing scratch space — Supabase Storage stays the permanent
+      copy). This replaces the old inline-base64 transcription call that was the actual
+      source of the 20MB limit.
+- [x] **Live-verified: Supabase Storage's own resumable (TUS) upload endpoint** replaces
+      the old single `FormData` POST — real chunked/resumable/cancellable/progress-
+      reporting uploads straight from the browser to storage, no new service, same
+      bucket, same RLS.
+- [x] **Confirmed: Supabase's free-tier project has a 1GB total file-storage ceiling**,
+      shared across every bucket this app uses — the real constraint behind "storage
+      quota checks." A new `storage_usage_bytes()` function (reads `auth.uid()` itself,
+      not a parameter — a parameterized version would've let any user query another
+      user's usage) backs both a live "X of 1GB used" indicator and a pre-upload block.
+- [x] **Confirmed: Vercel's Functions duration limit is 300s on every plan including the
+      free Hobby tier this app targets** (older "10s" figures are stale) — combined with
+      Next's stable `after()`, the upload-registration route now responds immediately
+      while transcription runs in the background, no queue/cron service needed.
+- [x] **Built a modular `TranscriptionProvider` interface** (`src/lib/transcription/`) —
+      `geminiProvider.ts` is the only implementation today; a future dedicated ASR
+      provider (true word-level timestamps, real speaker diarization — Groq/AssemblyAI/
+      Deepgram all need their own signup and live cost-verification) can be added later
+      as its own file without touching any caller. Honestly labels today's output as
+      AI-estimated timestamps and non-diarized — never overclaims precision Gemini
+      doesn't actually provide.
+- [x] **Database** (`supabase/schema.sql` §22): `lecture_recordings` gains
+      `lecturer_name`, `duration_seconds`, `file_size_bytes`; new `lecture_ai_jobs` table
+      (ownership-via-join RLS, same pattern as `research_sources`/`habit_logs` —
+      recursion-safe by construction, no raw subquery against a table that queries back);
+      `lecture-recordings` bucket raised from 20MB to 500MB and widened to accept video
+      containers (Gemini's File API transcribes a video's audio track directly).
+- [x] **`LectureRecorder.tsx` rewritten**: pause/resume, microphone selection (shown only
+      when >1 device), a real permission state machine, recording preview before upload,
+      Save-vs-Discard (with confirm), upload progress + cancel, and same-tab recovery for
+      an interrupted recording via IndexedDB (periodic chunk snapshots — explicitly
+      scoped as same-browser-tab only, not a server-side safety net, since nothing was
+      ever uploaded). Added an honest capability line: plain mic recording can't capture
+      another app's or an online call's own audio — that needs the browser/OS's own
+      screen-share permission.
+- [x] **`npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.**
+- [x] **Live-verified against the real Supabase project and Gemini key, using disposable
+      accounts (created and deleted via the admin API) and the real dev server**:
+      - Confirmed all new schema objects exist (`lecture_ai_jobs`, the three new
+        `lecture_recordings` columns, the 500MB bucket limit, `storage_usage_bytes()`).
+      - Uploaded a real **27.5MB** synthetic lecture WAV (well over the old 20MB cap) —
+        registered, transcribed via the File API path, and came back `status: 'ready'`
+        with the transcript correctly containing all three distinct spoken topics
+        (mitochondria/nucleus/photosynthesis) — the core architecture fix, proven end to
+        end, not just at the SDK level.
+      - **Storage-quota rejection**: confirmed live by temporarily lowering the 1GB
+        threshold constant (reverted immediately after) — a real request correctly got a
+        413 with the exact shared-storage message, and the just-uploaded storage object
+        was cleaned up by the rejection path.
+      - **Transcription-failure path**: temporarily corrupted the live `GEMINI_API_KEY`
+        value (restored immediately after, dev server restarted both times) — confirmed
+        `lecture_recordings.status` and `lecture_ai_jobs.status` both honestly flipped to
+        `'failed'` with Gemini's real `API_KEY_INVALID` error message, no silent hang or
+        fabricated success.
+      - **RAG reindexing** (the AI Tutor's "Search my materials") still works after
+        moving the trigger point into the background `after()` callback — confirmed
+        `content_chunks` rows are created with the correct transcript content (an initial
+        0-rows result turned out to be a test-timing race — checking immediately after
+        the job hit `'completed'`, before the separate embedding call that follows it had
+        finished — not a real bug; re-tested with extra wait time and it passed).
+      - **Cross-account RLS**: a second disposable account got zero rows querying the
+        first account's `lecture_recordings` and `lecture_ai_jobs` directly — confirmed
+        unfiltered, not just through the UI.
+      - **Real browser check**: logged into `/learning/lectures` with a disposable
+        account in the browser pane — the new UI (recorder, lecturer field, 500MB/
+        storage-usage copy) rendered correctly with no app-caused console errors;
+        clicking "Start recording" correctly reached the real permission-denied state
+        (the sandboxed Browser pane itself blocks device capture) with the expected
+        message, rather than crashing.
+
+## Nova Learning Studio Mobile Support Phase M1 — Mobile navigation + Lecture Recording mobile finish — ✅ DONE, live-verified (2026-11-16)
+User sent a 9-section brief to make the whole Learning Studio fully responsive/mobile-
+first, explicitly flagging lecture recording as a priority and forbidding a rebuild or
+separate app. Audited the real current state first (confirmed only 22 of 81 Learning
+Studio `.tsx` files used any responsive Tailwind class at all), verified PWA/service-
+worker feasibility against this app's own Turbopack+PPR config for a later phase, then
+split the brief into phases — **only Phase M1 is built so far**.
+
+- [x] **`LearningNav.tsx` rewritten**: the old 16-pill horizontal-scroll row is now
+      `lg:flex`-only (desktop/tablet-landscape, unchanged). Below `lg`: a "Menu" button
+      opens a slide-in drawer listing all 16 sections, plus a fixed bottom nav bar with
+      the 5 most-used sections (Overview/Lectures/Documents/AI Tutor/Settings).
+- [x] **Found and fixed two real overlap bugs the new fixed bottom nav introduced**,
+      caught during this phase's own live testing, not assumed fixed:
+      1. The site-wide `Footer` (rendered by the root layout, outside the Learning
+         Studio's own content wrapper) would end up partly hidden behind the new bar
+         once a student scrolled past a Learning Studio page into it. Fixed with a new
+         `LearningBottomNavSpacer.tsx` — **placed after `<Footer />`, not before it**
+         (the first attempt, placing it before, measurably did nothing, since at max
+         scroll the viewport's bottom edge aligns with the document's own end,
+         regardless of how much empty space precedes the Footer — verified with real
+         pixel measurements, not assumed).
+      2. The pre-existing `WhatsAppButton`/`ChatWidget` floating bubbles (`fixed
+         bottom-5`/`bottom-24`, `z-50` — higher than the new nav's `z-40`) rendered on
+         top of the new bottom nav on every Learning Studio page. Both now shift up
+         (`bottom-20`/`bottom-40`) specifically on `/learning` routes below `lg`, via
+         `usePathname()` — unchanged everywhere else, including at desktop width.
+- [x] **Touch targets**: every interactive control in `LectureRecorder.tsx` (Start/
+      Pause/Resume/Stop, Save/Discard, Cancel upload, the mic/course selects, the
+      lecturer input, the file-upload label) now measures a real, pixel-verified 44px
+      minimum height — checked via `getBoundingClientRect()` live, not assumed from the
+      Tailwind class name.
+- [x] Added the brief's own requested disclaimer to `LectureRecorder.tsx`: recording
+      only continues while the page stays open and the browser/device allow it — no
+      promise of background or locked-screen recording.
+- [x] **`npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.**
+- [x] **Live-verified** with a disposable account at the `mobile` (375×812) and `tablet`
+      (768×1024) presets in the browser pane: no horizontal overflow on
+      `/learning/lectures`, `/learning/dashboard`, or `/learning/documents`; the drawer
+      opens, shows all 16 links with the correct one highlighted, and closes; the
+      Footer's last link and the floating chat/WhatsApp bubbles both sit with real,
+      measured clearance above the fixed nav at true max scroll; at desktop width the
+      original pill row renders completely unchanged, confirming desktop functionality
+      was preserved.
+- [ ] **Not yet built**: mobile document upload type/source widening (M2), the
+      site-wide responsive pass beyond this phase's nav chrome (M3), PWA (M4), and the
+      final cross-device testing report (M5) — each is its own future phase per the
+      approved plan.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

@@ -2024,7 +2024,96 @@ $$;
 
 grant execute on function public.match_content_chunks(vector, int) to authenticated;
 
--- 22. Promote your own account to admin ------------------------------------
+-- 22. Nova Lecture Capture Phase 2a: recording UX + ingestion architecture --
+-- Transcription moves from inline-base64 Gemini calls (20MB ceiling) to the
+-- Gemini File API (2GB/file, free, verified live this session), and uploads
+-- move from one FormData POST through our own API route to a direct,
+-- resumable client-to-storage upload (Supabase Storage's own TUS endpoint).
+-- lecture_ai_jobs tracks the background transcription job so the UI can
+-- poll real status instead of just the parent row's own status column —
+-- more job_type values (notes/flashcards/etc.) are added in later phases,
+-- not this one. RLS via join to lecture_recordings (ownership-via-join, the
+-- same pattern research_sources/habit_logs already use) — not a raw
+-- subquery against a table whose own policies query back (lecture_recordings'
+-- policy never references lecture_ai_jobs, so there is no recursion risk).
+alter table public.lecture_recordings
+  add column if not exists lecturer_name text,
+  add column if not exists duration_seconds integer,
+  add column if not exists file_size_bytes bigint;
+
+create table if not exists public.lecture_ai_jobs (
+  id uuid primary key default gen_random_uuid(),
+  lecture_id uuid not null references public.lecture_recordings (id) on delete cascade,
+  job_type text not null check (job_type in ('transcribe')),
+  status text not null default 'pending' check (status in ('pending', 'processing', 'completed', 'failed')),
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.lecture_ai_jobs enable row level security;
+
+drop trigger if exists lecture_ai_jobs_set_updated_at on public.lecture_ai_jobs;
+create trigger lecture_ai_jobs_set_updated_at
+  before update on public.lecture_ai_jobs
+  for each row execute function public.set_updated_at();
+
+-- One "for all" policy (select+insert+update+delete), same shape as
+-- lecture_recordings' own policy — writes only ever happen from the server
+-- route that owns the lecture's ingestion, acting as the session-respecting
+-- (not service-role) client, so the ownership check is the same for reads
+-- and writes.
+drop policy if exists "Students can view their own lecture AI jobs" on public.lecture_ai_jobs;
+drop policy if exists "Students can manage their own lecture AI jobs" on public.lecture_ai_jobs;
+create policy "Students can manage their own lecture AI jobs"
+  on public.lecture_ai_jobs for all
+  using (exists (
+    select 1 from public.lecture_recordings lr
+    where lr.id = lecture_ai_jobs.lecture_id and (lr.customer_id = auth.uid() or public.is_admin())
+  ))
+  with check (exists (
+    select 1 from public.lecture_recordings lr
+    where lr.id = lecture_ai_jobs.lecture_id and lr.customer_id = auth.uid()
+  ));
+
+create index if not exists idx_lecture_ai_jobs_lecture_id on public.lecture_ai_jobs (lecture_id);
+
+-- Raise the bucket's own ceiling from 20MB (Gemini inline-data's old limit,
+-- no longer relevant now that transcription uses the File API) to 500MB —
+-- comfortably covers a multi-hour lecture while leaving headroom under
+-- Supabase's shared 1GB free-tier project quota (checked by
+-- storage_usage_bytes() below, not enforced by the bucket limit alone).
+-- video/webm and video/mp4 are added because Gemini's File API transcribes
+-- a video container's audio track directly — no separate extraction step.
+update storage.buckets
+set file_size_limit = 524288000,
+    allowed_mime_types = array['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'video/webm', 'video/mp4']
+where id = 'lecture-recordings';
+
+-- Sums the CALLER's own files (identified by the "<customer_id>/..." path
+-- convention every bucket in this app already uses) across every bucket,
+-- for the shared-project storage-quota warning — SECURITY DEFINER because it
+-- reads storage.objects directly, bypassing its own RLS internally the same
+-- way is_admin()/owns_class() etc. do. Deliberately takes no customer_id
+-- argument and reads auth.uid() itself (the same discipline
+-- match_content_chunks() uses) — a parameterized version would let any
+-- authenticated caller query a different user's storage usage.
+create or replace function public.storage_usage_bytes()
+returns bigint
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select coalesce(sum((metadata->>'size')::bigint), 0)
+  from storage.objects
+  where bucket_id in ('order-files', 'generated-media', 'student-documents', 'research-documents', 'lecture-recordings')
+    and (storage.foldername(name))[1] = auth.uid()::text;
+$$;
+
+grant execute on function public.storage_usage_bytes() to authenticated;
+
+-- 23. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

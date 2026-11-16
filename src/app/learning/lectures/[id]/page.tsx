@@ -8,7 +8,19 @@ import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import LectureSummaryButton from "@/components/LectureSummaryButton";
 import QuizGenerator from "@/components/QuizGenerator";
 import LectureDeleteButton from "@/components/LectureDeleteButton";
+import LectureStatusPoller from "@/components/LectureStatusPoller";
 import { DOCUMENT_STATUS_LABELS, type LectureRecording } from "@/lib/learning";
+
+function formatDuration(totalSeconds: number): string {
+  const mm = Math.floor(totalSeconds / 60);
+  const ss = totalSeconds % 60;
+  return `${mm}:${String(ss).padStart(2, "0")}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)}GB`;
+  return `${Math.round(bytes / 1024 / 1024)}MB`;
+}
 
 export const metadata: Metadata = { title: "Lecture" };
 export const instant = false;
@@ -31,12 +43,20 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
     <div className="mx-auto max-w-2xl">
       <Link href="/learning/lectures" className="text-sm text-brand-blue-400 hover:underline">← Your lectures</Link>
 
+      <LectureStatusPoller lectureId={lecture.id} status={lecture.status} />
+
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">{lecture.file_name}</h2>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${DOCUMENT_STATUS_LABELS[lecture.status].color}`}>
           {DOCUMENT_STATUS_LABELS[lecture.status].label}
         </span>
       </div>
+
+      <p className="mt-1 text-xs text-white/50">
+        {lecture.lecturer_name && `${lecture.lecturer_name} · `}
+        {lecture.duration_seconds != null && `${formatDuration(lecture.duration_seconds)} · `}
+        {lecture.file_size_bytes != null && formatFileSize(lecture.file_size_bytes)}
+      </p>
 
       {signed?.signedUrl && (
         <audio controls src={signed.signedUrl} className="mt-6 w-full">

@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { getFallbackReply } from "@/lib/chatFallback";
 
 type Message = { role: "user" | "assistant"; content: string };
 
 export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
+  const pathname = usePathname();
+  // Same reasoning as WhatsAppButton.tsx — clear the Learning Studio's fixed
+  // bottom nav AND the WhatsApp button's own shifted position on those routes.
+  const isLearningMobile = pathname.startsWith("/learning");
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: "Hi! Ask me about our services, pricing, or how ordering works." },
@@ -47,7 +52,7 @@ export default function ChatWidget({ aiEnabled }: { aiEnabled: boolean }) {
   }
 
   return (
-    <div className="fixed bottom-24 right-5 z-50">
+    <div className={`fixed right-5 z-50 ${isLearningMobile ? "bottom-40 lg:bottom-24" : "bottom-24"}`}>
       {open && (
         <div className="card-surface mb-3 flex h-96 w-80 flex-col overflow-hidden rounded-2xl shadow-xl">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">

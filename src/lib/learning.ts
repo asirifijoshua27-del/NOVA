@@ -94,9 +94,24 @@ export type LectureRecording = {
   file_name: string;
   storage_path: string;
   mime_type: string;
+  lecturer_name: string | null;
+  duration_seconds: number | null;
+  file_size_bytes: number | null;
   transcript: string | null;
   summary: string | null;
   status: LectureStatus;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LectureAiJobStatus = "pending" | "processing" | "completed" | "failed";
+
+export type LectureAiJob = {
+  id: string;
+  lecture_id: string;
+  job_type: "transcribe";
+  status: LectureAiJobStatus;
   error: string | null;
   created_at: string;
   updated_at: string;
