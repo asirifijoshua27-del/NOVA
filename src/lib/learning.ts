@@ -169,6 +169,17 @@ export type LectureExamAttemptAnswer = {
   points_awarded: number;
 };
 
+export type LectureChatRole = "user" | "assistant";
+
+export type LectureChatMessage = {
+  id: string;
+  lecture_id: string;
+  customer_id: string;
+  role: LectureChatRole;
+  content: string;
+  created_at: string;
+};
+
 export const GOAL_STATUSES = ["active", "completed", "abandoned"] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 

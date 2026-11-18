@@ -138,6 +138,13 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
 
           <div className="mt-6">
             <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Chat about this lecture</h2>
+              <Button size="sm" href={`/learning/lectures/${lecture.id}/chat`}>Open chat</Button>
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Mock Exam</h2>
               <Button size="sm" href={`/learning/lectures/${lecture.id}/exam`}>Start mock exam</Button>
             </div>

@@ -2233,7 +2233,33 @@ create policy "Students can manage their own exam attempt answers"
 
 create index if not exists idx_lecture_exam_attempt_answers_attempt_id on public.lecture_exam_attempt_answers (attempt_id);
 
--- 25. Promote your own account to admin ------------------------------------
+-- 25. Nova Lecture Capture Phase 2d: lecture-specific AI chat --------------
+-- A single table, not an attempt/answers pair like the mock exam — there's
+-- no session-level metadata (score/status/timing) here, just an ordered log
+-- of messages per (lecture, customer). Direct ownership RLS, same reasoning
+-- as lecture_exam_attempts: this is the student's own first-class data, not
+-- a derived/joined sub-record.
+create table if not exists public.lecture_chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  lecture_id uuid not null references public.lecture_recordings (id) on delete cascade,
+  customer_id uuid not null references auth.users (id) on delete cascade,
+  role text not null check (role in ('user', 'assistant')),
+  content text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.lecture_chat_messages enable row level security;
+
+drop policy if exists "Students can manage their own lecture chat messages" on public.lecture_chat_messages;
+create policy "Students can manage their own lecture chat messages"
+  on public.lecture_chat_messages for all
+  using (customer_id = auth.uid() or public.is_admin())
+  with check (customer_id = auth.uid());
+
+create index if not exists idx_lecture_chat_messages_lecture_customer
+  on public.lecture_chat_messages (lecture_id, customer_id, created_at);
+
+-- 26. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

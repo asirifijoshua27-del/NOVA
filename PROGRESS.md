@@ -2186,6 +2186,75 @@ attempts are **persisted** (not ephemeral like the quiz).
       - All test data and both disposable accounts cleaned up afterward; working tree
         confirmed clean of scratch files.
 
+## Nova Lecture Capture Phase 2d — Lecture-specific AI chat (streaming, persisted) — ✅ DONE, live-verified (2026-11-18)
+Next item on the Phase 2 master plan's "a lecture chat." Audited the existing chat infra
+first: the Tutor chat and the site widget are both ephemeral (client-state only, no DB
+table) and non-streaming (every AI call in the app is a single `generateContent()` call
+returning one JSON block) — this phase introduces both persistence and streaming for the
+first time, per two explicit user decisions: chat history is **persisted per lecture**
+but behaves like an ordinary chat (no separate "save" step), and replies **stream in
+token-by-token**.
+
+- [x] **Database** (`supabase/schema.sql` §25): single `lecture_chat_messages` table —
+      no separate "conversation" row like the mock exam's attempt/answers pair, since
+      there's no session metadata to track here, just an ordered message log per
+      `(lecture_id, customer_id)`. Direct ownership RLS, same reasoning as
+      `lecture_exam_attempts`.
+- [x] **`src/lib/ai.ts`**: `buildLectureChatSystemPrompt()` scopes the model to ONE
+      lecture's transcript (via `lecture_transcript_segments` when available, so it can
+      cite `[mm:ss]` timestamps — a lecture-specific win the generic Tutor chat can't
+      offer — falling back to the flat `transcript` column otherwise) and instructs it to
+      say so honestly rather than guess when the transcript doesn't cover something.
+      `generateChatReplyStream()` added alongside the existing `generateChatReply`,
+      calling the Gemini SDK's `models.generateContentStream()` (confirmed against the
+      installed `@google/genai` types before writing it) and yielding text deltas.
+- [x] **`GET`/`POST /api/learning/lectures/[id]/chat`**: `GET` returns persisted history;
+      `POST` takes only `{ message }` — never a client-supplied history, so a caller
+      can't inject fake prior turns, the server loads the real persisted history itself
+      (capped to the last 20 messages sent to the model, mirroring the Tutor's existing
+      cap pattern). The student's message is persisted immediately, before generation, so
+      it's never lost if the model call fails. Streams newline-delimited JSON
+      (`{"delta":"..."}` per chunk, `{"done":true}` at the end) over a raw
+      `ReadableStream` response — plain NDJSON rather than SSE/`EventSource`, since this
+      is a one-shot POST-and-read, not a reconnecting channel. The full reply is
+      persisted as one row only after the stream completes; a mid-stream failure sends an
+      error chunk instead of persisting a partial/garbled message.
+- [x] **`LectureChat.tsx`** (new): mirrors `TutorChat.tsx`'s bubble layout, but loads
+      persisted history on mount and reads the POST response body with
+      `getReader()`/`TextDecoder` manually, appending each NDJSON chunk's `delta` into
+      the growing assistant bubble as it arrives — real token-by-token rendering, not a
+      "…" placeholder followed by one block.
+- [x] **New dedicated route** `src/app/learning/lectures/[id]/chat/page.tsx` (thin server
+      wrapper, same pattern as the Mock Exam's own page), linked from the lecture detail
+      page next to the Mock Exam link.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified against the real Supabase project and Gemini key** (schema
+      re-applied and confirmed live first, via a disposable account and a real
+      transcript+segments on cellular respiration):
+      - Asked a question answerable from the transcript — **confirmed genuine streaming
+        by inspecting the raw network response body**, not just the rendered UI: 4
+        separate `{"delta":...}` chunks arrived before `{"done":true}`, not one block.
+        The answer was accurate and cited a correct `[1:35]` timestamp matching the right
+        segment.
+      - Asked a follow-up ("And how many times does *that* cycle turn...") that only
+        makes sense with memory of the first turn — answered correctly, confirming real
+        conversation memory, not a stateless per-question reset.
+      - Refreshed the page and confirmed the full 2-turn conversation reloaded exactly as
+        it was — the core "feels like a normal chat, but persisted" requirement — and
+        confirmed via a direct service-role query that all 4 rows (2 user, 2 assistant)
+        persisted with the correct `role`/`content`.
+      - Asked something clearly outside the lecture ("the French Revolution") — the model
+        honestly said the transcript doesn't mention it, rather than fabricating content.
+      - Cross-account RLS: a second disposable account got 0 rows querying the first
+        account's `lecture_chat_messages` directly.
+      - **Real browser pass**: logged into the lecture detail page, followed the new
+        "Open chat" link (confirmed it's wired correctly, distinct from the unrelated
+        site-wide floating chat widget button), had the full conversation above — no
+        console errors from the app itself (only pre-existing dev-tooling HMR WebSocket
+        noise from the preview sandbox, unrelated to this feature).
+      - All test data and both disposable accounts cleaned up afterward; working tree
+        confirmed clean of scratch files.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

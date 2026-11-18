@@ -161,20 +161,73 @@ export function buildTutorSystemPrompt(
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
-export async function generateChatReply(systemPrompt: string, history: ChatMessage[]): Promise<string> {
+function toGeminiContents(history: ChatMessage[]) {
   // The Gemini API uses "model" for the assistant role and a `parts` array
   // for message content, unlike the user/assistant + content-string shape
   // used elsewhere in this app — translate at the boundary here.
-  const contents = history.map((m) => ({
+  return history.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }],
   }));
+}
 
+export async function generateChatReply(systemPrompt: string, history: ChatMessage[]): Promise<string> {
   const response = await getClient().models.generateContent({
     model: MODEL,
-    contents,
+    contents: toGeminiContents(history),
     config: { systemInstruction: systemPrompt },
   });
 
   return (response.text ?? "").trim();
+}
+
+// Streaming counterpart for the lecture chat — same request shape as
+// generateChatReply, but yields text deltas as they arrive instead of
+// waiting for the full response.
+export async function generateChatReplyStream(systemPrompt: string, history: ChatMessage[]): Promise<AsyncGenerator<{ text: string }>> {
+  const stream = await getClient().models.generateContentStream({
+    model: MODEL,
+    contents: toGeminiContents(history),
+    config: { systemInstruction: systemPrompt },
+  });
+
+  async function* deltas() {
+    for await (const chunk of stream) {
+      const text = chunk.text ?? "";
+      if (text) yield { text };
+    }
+  }
+
+  return deltas();
+}
+
+export type LectureChatSegment = { startSeconds: number; text: string; speaker: string | null };
+
+// Scoped to ONE lecture — unlike buildTutorSystemPrompt, which deliberately
+// has no access to the student's materials, this prompt is handed the full
+// transcript (as segments when available, for timestamp citations; the flat
+// transcript otherwise) and told to answer only from it.
+export function buildLectureChatSystemPrompt(lectureTitle: string, segments: LectureChatSegment[], fallbackTranscript: string): string {
+  function formatClock(totalSeconds: number): string {
+    const mm = Math.floor(totalSeconds / 60);
+    const ss = Math.floor(totalSeconds % 60);
+    return `${mm}:${String(ss).padStart(2, "0")}`;
+  }
+
+  const transcriptBlock =
+    segments.length > 0
+      ? segments.map((s) => `[${formatClock(s.startSeconds)}]${s.speaker ? ` (${s.speaker})` : ""} ${s.text}`).join("\n")
+      : fallbackTranscript;
+
+  return (
+    `You are a helpful AI assistant discussing ONE specific lecture recording, "${lectureTitle}", ` +
+    "with the student who recorded it. Answer ONLY from the transcript below — never use " +
+    "outside knowledge as if it were said in the lecture, and never invent content that " +
+    "isn't actually in the transcript. If the student asks something the transcript " +
+    "doesn't cover, say so honestly rather than guessing. When the transcript below has " +
+    "[mm:ss] timestamps, cite the relevant timestamp when you point to something specific " +
+    "the lecture said (for example: \"around 4:30, the lecture explains...\"). Be concise " +
+    "and direct.\n\n" +
+    `Transcript of "${lectureTitle}":\n${transcriptBlock}`
+  );
 }
