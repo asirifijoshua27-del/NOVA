@@ -6,14 +6,18 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import LectureSummaryButton from "@/components/LectureSummaryButton";
+import LectureNotesButton from "@/components/LectureNotesButton";
 import QuizGenerator from "@/components/QuizGenerator";
+import FlashcardDeck from "@/components/FlashcardDeck";
+import ShortAnswerPractice from "@/components/ShortAnswerPractice";
 import LectureDeleteButton from "@/components/LectureDeleteButton";
 import LectureStatusPoller from "@/components/LectureStatusPoller";
 import LectureRetranscribeButton from "@/components/LectureRetranscribeButton";
 import TranscriptSegments from "@/components/TranscriptSegments";
 import StatusBadge from "@/components/ui/StatusBadge";
 import Card from "@/components/ui/Card";
-import { DOCUMENT_STATUS_LABELS, type LectureRecording, type LectureTranscriptSegment } from "@/lib/learning";
+import Button from "@/components/ui/Button";
+import { DOCUMENT_STATUS_LABELS, type LectureExamAttempt, type LectureRecording, type LectureTranscriptSegment } from "@/lib/learning";
 
 function formatDuration(totalSeconds: number): string {
   const mm = Math.floor(totalSeconds / 60);
@@ -41,7 +45,7 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
   const { data: lecture } = await supabase.from("lecture_recordings").select("*").eq("id", id).single<LectureRecording>();
   if (!lecture || lecture.customer_id !== user.id) return notFound();
 
-  const [{ data: signed }, { data: segments }] = await Promise.all([
+  const [{ data: signed }, { data: segments }, { data: examAttempts }] = await Promise.all([
     supabase.storage.from("lecture-recordings").createSignedUrl(lecture.storage_path, 3600),
     supabase
       .from("lecture_transcript_segments")
@@ -49,6 +53,13 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
       .eq("lecture_id", lecture.id)
       .order("segment_index", { ascending: true })
       .returns<LectureTranscriptSegment[]>(),
+    supabase
+      .from("lecture_exam_attempts")
+      .select("*")
+      .eq("lecture_id", lecture.id)
+      .eq("status", "completed")
+      .order("finished_at", { ascending: false })
+      .returns<LectureExamAttempt[]>(),
   ]);
 
   return (
@@ -116,7 +127,36 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
           />
 
           <LectureSummaryButton lectureId={lecture.id} initialSummary={lecture.summary} />
-          {lecture.transcript && <QuizGenerator sourceText={lecture.transcript} />}
+          <LectureNotesButton lectureId={lecture.id} initialNotes={lecture.notes} />
+          {lecture.transcript && (
+            <>
+              <QuizGenerator sourceText={lecture.transcript} />
+              <FlashcardDeck sourceText={lecture.transcript} />
+              <ShortAnswerPractice sourceText={lecture.transcript} />
+            </>
+          )}
+
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Mock Exam</h2>
+              <Button size="sm" href={`/learning/lectures/${lecture.id}/exam`}>Start mock exam</Button>
+            </div>
+            {examAttempts && examAttempts.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {examAttempts.map((a) => {
+                  const pct = a.max_score ? Math.round(((a.score ?? 0) / a.max_score) * 100) : 0;
+                  return (
+                    <Card key={a.id} padding="sm" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="text-white/60">{a.finished_at && new Date(a.finished_at).toLocaleString()}</span>
+                      <span className="font-semibold">{a.score?.toFixed(1)} / {a.max_score} ({pct}%)</span>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-white/40">No attempts yet.</p>
+            )}
+          </div>
         </>
       )}
 

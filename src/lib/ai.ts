@@ -26,7 +26,7 @@ function getClient(): GoogleGenAI {
 // currently available for this key, or check aistudio.google.com/docs.
 const MODEL = "gemini-3.1-flash-lite";
 
-export type AiTask = "expand-brief" | "product-description" | "cv-summary" | "cv-bullets" | "lecture-summary";
+export type AiTask = "expand-brief" | "product-description" | "cv-summary" | "cv-bullets" | "lecture-summary" | "lecture-notes";
 
 // System prompts are chosen server-side by task name, never accepted from
 // the client — a caller can only pick which built-in prompt runs, not
@@ -72,6 +72,21 @@ const SYSTEM_PROMPTS: Record<AiTask, string> = {
     "summarize meaningfully, say so plainly instead of inventing content. " +
     "Output ONLY the bullet points, one per line, with no bullet symbol, " +
     "numbering, heading or preamble.",
+  "lecture-notes":
+    "You write organized study notes from lecture transcripts for students. " +
+    "Given a transcript, produce structured notes: group the content under " +
+    "short topic headings (one per distinct subject actually covered), and " +
+    "under each heading list the key points and any key terms with brief " +
+    "definitions, as short lines. ONLY use what the transcript actually says " +
+    "— do not invent facts, examples, terms, or topics that weren't " +
+    "mentioned, and do not add outside knowledge about the subject. This is " +
+    "meant to be more detailed and structured than a short summary — don't " +
+    "compress it down to a handful of bullets. If the transcript is too " +
+    "short, garbled, or unclear to produce meaningful notes from, say so " +
+    "plainly instead of inventing content. Format each heading as a line " +
+    "starting with '## ', followed by its points as lines starting with " +
+    "'- ', with a blank line between sections. Output ONLY the notes " +
+    "themselves — no preamble, no closing remarks.",
 };
 
 export async function generateAssistText(task: AiTask, userInput: string): Promise<string> {

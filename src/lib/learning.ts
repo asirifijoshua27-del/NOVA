@@ -99,6 +99,7 @@ export type LectureRecording = {
   file_size_bytes: number | null;
   transcript: string | null;
   summary: string | null;
+  notes: string | null;
   language: string | null;
   transcript_warnings: string[] | null;
   status: LectureStatus;
@@ -129,6 +130,43 @@ export type LectureAiJob = {
   error: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type LectureExamAttemptStatus = "in_progress" | "completed";
+
+export type LectureExamAttempt = {
+  id: string;
+  lecture_id: string;
+  customer_id: string;
+  status: LectureExamAttemptStatus;
+  time_limit_seconds: number;
+  started_at: string;
+  finished_at: string | null;
+  duration_seconds: number | null;
+  score: number | null;
+  max_score: number | null;
+  created_at: string;
+};
+
+export type LectureExamQuestionType = "mcq" | "short_answer";
+export type LectureExamGradingMode = "self" | "ai";
+
+export type LectureExamAttemptAnswer = {
+  id: string;
+  attempt_id: string;
+  question_index: number;
+  question_type: LectureExamQuestionType;
+  question_text: string;
+  options: string[] | null;
+  correct_index: number | null;
+  model_answer: string | null;
+  selected_index: number | null;
+  student_answer: string | null;
+  grading_mode: LectureExamGradingMode | null;
+  is_correct: boolean | null;
+  ai_score: number | null;
+  ai_feedback: string | null;
+  points_awarded: number;
 };
 
 export const GOAL_STATUSES = ["active", "completed", "abandoned"] as const;

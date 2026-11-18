@@ -2105,6 +2105,87 @@ best-effort AI-inferred speaker turns, and adds a retranscribe/retry path.
       - All test data and both disposable accounts cleaned up afterward; working tree
         confirmed clean of scratch files.
 
+## Nova Lecture Capture Phase 2c — AI lecture intelligence suite (notes, flashcards, short-answer, mock exam) — ✅ DONE, live-verified (2026-11-18)
+Next item on the Phase 2 master plan's §3 ("notes/flashcards/MCQ/short-answer/exam
+prep"). MCQ already existed as `QuizGenerator`; this phase built everything else,
+following two decisions the user made explicitly: short-answer grading offers **both**
+self-assessed and AI-graded per question (never forced into one), and mock-exam
+attempts are **persisted** (not ephemeral like the quiz).
+
+- [x] **Database** (`supabase/schema.sql` §24): `lecture_recordings` gains a `notes`
+      column; new `lecture_exam_attempts` (direct `customer_id = auth.uid()` RLS, same
+      shape as `lecture_recordings` itself) and `lecture_exam_attempt_answers`
+      (ownership-via-join RLS to `lecture_exam_attempts`, same recursion-safe pattern as
+      `lecture_transcript_segments`) tables.
+- [x] **AI Notes**: `src/lib/ai.ts` gains a `"lecture-notes"` task (structured
+      headings/bullets/key terms, explicitly more detailed than the existing summary,
+      never inventing content outside the transcript) + a route mirroring `.../summarize`
+      + `LectureNotesButton.tsx`.
+- [x] **Flashcards**: generic, ephemeral, same shape as the quiz feature —
+      `flashcardGenerator.ts` + `/api/learning/flashcards` + `FlashcardDeck.tsx`
+      (flip/shuffle/next/previous), wired into the lecture page via `sourceText`.
+- [x] **Short-answer practice**: generic, ephemeral — `shortAnswerGenerator.ts` for
+      questions, `shortAnswerGrader.ts` for a second, separate Gemini call that grades
+      strictly against the source transcript + model answer. `ShortAnswerPractice.tsx`
+      offers both "Reveal answer" (self-mark) and "Grade with AI" per question, student's
+      choice, never forced.
+- [x] **Mock Exam** (the larger piece): `examGenerator.ts` combines 6 quiz questions +
+      4 short-answer questions into one shuffled 10-question, 15-minute exam. Backend:
+      `exam/start` (builds + persists the question set, returns a 409 with an honest
+      "too short for a mock exam" message if the transcript can't yield enough
+      questions), `exam/[attemptId]/grade-answer` (instant per-question AI grading
+      during the exam), `exam/[attemptId]/submit` (always recomputes MCQ correctness
+      server-side from the stored `correct_index` — never trusts a client-asserted
+      "this was right" — and keeps/accepts short-answer grading per question). Frontend:
+      `MockExam.tsx` state machine (start → in-progress with a per-question
+      answered-tracker and countdown → results with a full per-question breakdown) at
+      its own route (`/learning/lectures/[id]/exam`), plus a past-attempts list on the
+      main lecture page.
+- [x] **Bug found and fixed during live-testing**: the countdown was computed from the
+      server-persisted `started_at`, but nothing re-fetched an in-progress attempt on
+      mount — a page refresh mid-exam silently dropped back to the "Start mock exam"
+      screen, orphaning the attempt row forever (never submitted, never shown in past
+      attempts) instead of resuming it as the design intended. Fixed with a new
+      `GET /api/learning/lectures/[id]/exam/current` route and a resume-on-mount effect
+      in `MockExam.tsx` that reloads the in-progress attempt (and rebuilds per-question
+      local state from whatever was already graded/self-marked) before falling back to
+      the start screen. Known remaining limitation, not a bug: an MCQ selection or an
+      un-graded short-answer draft that was never submitted to the server (grade-answer
+      or submit) is still lost on refresh, since there's no autosave point for those —
+      only the attempt and its elapsed time survive.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified against the real Supabase project and Gemini key** (schema
+      re-applied and confirmed live first, via a disposable account and a real
+      transcript on cellular respiration):
+      - AI Notes generated accurate, transcript-grounded, well-structured notes;
+        persistence confirmed both via the button flipping to "Regenerate" and a direct
+        DB query.
+      - Flashcards generated 10 cards; flip/reveal worked and content was accurate.
+      - Short-answer: tested both grading paths on different questions — self-grade
+        reveal-and-mark, and AI-grade (returned sane scores with transcript-grounded
+        feedback, e.g. 100/100 with specific, correct reasoning).
+      - Full mock exam attempt: answered all 10 questions deliberately mixing correct/
+        incorrect MCQs and self-/AI-graded short answers, submitted, and the results
+        screen's score (7.0/10) matched the hand-computed expectation exactly, with every
+        per-question correctness/point value correct. Confirmed via direct service-role
+        query that the attempt and all 10 answer rows persisted with matching
+        `points_awarded` summing to the stored `score`.
+      - Auto-submit-on-timeout: rewound a second attempt's `started_at` via service role
+        so its deadline was already in the past, reloaded the exam page, and confirmed
+        the (post-fix) resume logic picked it up and auto-submitted it immediately with
+        0/10 and "(none)" for every question — no orphaned attempt.
+      - Resume-mid-exam (the common case, not just the expiry edge case): started a
+        third attempt, answered question 1, reloaded the page, and confirmed the same
+        attempt and the correct remaining time resumed (not reset to 15:00, not a fresh
+        attempt) — completed and submitted it normally for an 8.0/10 score.
+      - Cross-account RLS: a second disposable account got 0 rows querying the first
+        account's `lecture_exam_attempts`/`lecture_exam_attempt_answers` directly.
+      - **Real browser pass**: all of the above was done by driving the actual logged-in
+        UI (not just API scripts) — Notes → Flashcards → Short-answer → Mock Exam →
+        Results, no console errors.
+      - All test data and both disposable accounts cleaned up afterward; working tree
+        confirmed clean of scratch files.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

@@ -2159,7 +2159,81 @@ create policy "Students can manage their own lecture transcript segments"
 
 create index if not exists idx_lecture_transcript_segments_lecture_id on public.lecture_transcript_segments (lecture_id);
 
--- 24. Promote your own account to admin ------------------------------------
+-- 24. Nova Lecture Capture Phase 2c: AI notes, flashcards, short-answer, exam --
+-- Flashcards and short-answer-question generation (src/lib/flashcardGenerator.ts,
+-- src/lib/shortAnswerGenerator.ts) stay ephemeral, same as the existing MCQ quiz —
+-- no table needed for either. This section only persists what genuinely needs to
+-- survive a page refresh: the AI study-notes text, and a student's mock-exam
+-- attempts (score/answers/timing), since those are explicitly a saved history,
+-- not a regenerate-on-demand study aid.
+alter table public.lecture_recordings
+  add column if not exists notes text;
+
+create table if not exists public.lecture_exam_attempts (
+  id uuid primary key default gen_random_uuid(),
+  lecture_id uuid not null references public.lecture_recordings (id) on delete cascade,
+  customer_id uuid not null references auth.users (id) on delete cascade,
+  status text not null default 'in_progress' check (status in ('in_progress', 'completed')),
+  time_limit_seconds int not null default 900,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  duration_seconds int,
+  score numeric(5, 2),
+  max_score int,
+  created_at timestamptz not null default now()
+);
+
+alter table public.lecture_exam_attempts enable row level security;
+
+-- Direct ownership (customer_id = auth.uid()), same shape as lecture_recordings
+-- itself — this is a root-owned object, not a sub-record needing a join.
+drop policy if exists "Students can manage their own exam attempts" on public.lecture_exam_attempts;
+create policy "Students can manage their own exam attempts"
+  on public.lecture_exam_attempts for all
+  using (customer_id = auth.uid() or public.is_admin())
+  with check (customer_id = auth.uid());
+
+create index if not exists idx_lecture_exam_attempts_lecture_id on public.lecture_exam_attempts (lecture_id);
+
+create table if not exists public.lecture_exam_attempt_answers (
+  id uuid primary key default gen_random_uuid(),
+  attempt_id uuid not null references public.lecture_exam_attempts (id) on delete cascade,
+  question_index int not null,
+  question_type text not null check (question_type in ('mcq', 'short_answer')),
+  question_text text not null,
+  options jsonb,               -- mcq only: string[4]
+  correct_index int,           -- mcq only
+  model_answer text,           -- short_answer only
+  selected_index int,          -- mcq: student's chosen option
+  student_answer text,         -- short_answer: student's typed text
+  grading_mode text check (grading_mode in ('self', 'ai')),
+  is_correct boolean,          -- mcq: exact match. short_answer+self: student's own mark.
+  ai_score numeric(5, 2),      -- short_answer+ai: 0-100 from the grader
+  ai_feedback text,
+  points_awarded numeric(4, 2) not null default 0,
+  unique (attempt_id, question_index)
+);
+
+alter table public.lecture_exam_attempt_answers enable row level security;
+
+-- Ownership-via-join to lecture_exam_attempts, same recursion-safe pattern used
+-- for lecture_transcript_segments/lecture_ai_jobs — never a raw subquery against
+-- a table whose own policies query back.
+drop policy if exists "Students can manage their own exam attempt answers" on public.lecture_exam_attempt_answers;
+create policy "Students can manage their own exam attempt answers"
+  on public.lecture_exam_attempt_answers for all
+  using (exists (
+    select 1 from public.lecture_exam_attempts a
+    where a.id = lecture_exam_attempt_answers.attempt_id and (a.customer_id = auth.uid() or public.is_admin())
+  ))
+  with check (exists (
+    select 1 from public.lecture_exam_attempts a
+    where a.id = lecture_exam_attempt_answers.attempt_id and a.customer_id = auth.uid()
+  ));
+
+create index if not exists idx_lecture_exam_attempt_answers_attempt_id on public.lecture_exam_attempt_answers (attempt_id);
+
+-- 25. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.
