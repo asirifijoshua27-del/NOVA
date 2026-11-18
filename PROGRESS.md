@@ -2255,6 +2255,62 @@ token-by-token**.
       - All test data and both disposable accounts cleaned up afterward; working tree
         confirmed clean of scratch files.
 
+## Nova Lecture Capture Phase 2e — A real library (search, filter, sort, course badges, inline retry) — ✅ DONE, live-verified (2026-11-18)
+Master brief's "a real library" item. Audited first: `src/app/learning/lectures/page.tsx`
+was a flat, unmanaged list (fetch-everything, no search/filter/sort, no course display
+despite `course_id` already existing and being settable at upload, no storage/count
+summary on the page itself, no quick actions) — and the analogous Documents/Notes list
+pages have the exact same bare-bones shape, so there was no existing "library" pattern
+in this codebase to extend. **No database changes this phase** — `course_id` and
+`storage_usage_bytes()` already existed; this was pure UI/query work.
+
+User decisions made explicitly (via AskUserQuestion):
+- Course display is **read-only** this pass — a badge + filter, not an edit/reassign UI.
+- A failed lecture gets a **"Retry" button directly on the list** (reusing the existing
+  `LectureRetranscribeButton`), closing the one piece Phase 2e was originally meant to
+  cover (the backend arrived early, in Phase 2b's retranscribe route).
+
+- [x] **`src/app/learning/lectures/page.tsx`**: stays the server-fetching component, now
+      also calls `supabase.rpc("storage_usage_bytes")` for a page-level storage summary;
+      replaced the old inline render loop with a new `<LectureLibrary>` client component.
+- [x] **New `src/components/LectureLibrary.tsx`**: search (file name/lecturer,
+      client-side substring match over the already-fetched full list — matches every
+      other list page's existing "fetch everything, no pagination" scale assumption),
+      course filter (All/No course/by name), status filter, a sort control (newest/
+      oldest/longest/shortest/name), a count+storage summary line, a course-name badge
+      per row (looked up from the already-fetched `courses` array, no extra query), and
+      an inline `LectureRetranscribeButton` on `failed` rows.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Bug found and fixed during live-testing**: the inline retry button's
+      click-through guard only called `e.stopPropagation()` on its wrapper, which stops
+      a click from reaching the surrounding `<Link>`'s React handler but does **not**
+      prevent the anchor's own native default action — clicking "Retranscribe" was
+      actually navigating to the detail page instead of expanding the inline retry form.
+      Fixed by also calling `e.preventDefault()` in the same handler, then re-verified:
+      clicking now expands the hint form in place with no navigation, and completing it
+      flips that row's status from `failed` to `processing` live on the list.
+- [x] **Live-verified against the real Supabase project** (no Gemini calls needed — this
+      phase is pure UI/query logic) with a disposable account seeded with 2 courses and
+      6 lectures covering every combination (ready/processing/failed, with/without a
+      course, varying durations):
+      - Search by lecturer name ("mensah") correctly narrowed to exactly the 2 matching
+        rows.
+      - Course filter + status filter combined correctly (e.g. "World History" + "Ready"
+        → exactly 1 of 6, correctly excluding the "World History" + "Processing" row).
+      - "No course" filter correctly isolated the 2 unassigned lectures, with no course
+        badge shown on either.
+      - "Longest first" sort ordered 30:00 → 10:00 → 5:00 → 2:00 → the two null-duration
+        rows last, exactly as expected.
+      - The "No lectures match your filters" empty state appeared for an impossible
+        combination and cleared correctly once filters were reset.
+      - Confirmed the inline retry click-guard fix live: no navigation, status flip
+        confirmed.
+      - No app-level console errors (only pre-existing dev-tooling HMR/403 noise from the
+        preview sandbox, unrelated to this feature — same noise seen in prior phases'
+        testing).
+      - All seeded test data and the disposable account cleaned up afterward; working
+        tree confirmed clean of scratch files.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
