@@ -1980,6 +1980,56 @@ markup matched those primitives: `courses`, `notes`, `documents`, `research`, `t
 - [ ] **Not yet built**: the final multi-width testing pass + written report with
       screenshots (C7) — the last phase on this plan.
 
+## Nova UI/UX Consolidation Phase C7 — Final multi-width testing pass + report — ✅ DONE (2026-11-18)
+Closing phase of the consolidation: tested every width the brief named, across the
+marketing homepage, the Learning Studio sidebar/drawer nav, `/learning/lectures`
+(the brief's own named redesign target), a form page, the commerce dashboard, and the
+credit wallet — with a disposable account, screenshots, and direct DOM measurement
+rather than eyeballing. Full report (files modified, components reused, tests
+completed) delivered in chat alongside this entry; three screenshots (360px/768px/
+1440px) sent to the user directly.
+
+- [x] **All 7 named widths** (360/390/430/768/1024/1440/1920) checked for horizontal
+      overflow on `/`, `/learning/dashboard`, `/learning/lectures`, `/learning/goals` —
+      zero overflow on any of them.
+- [x] Desktop sidebar vs. mobile drawer boundary confirmed correct at 768px and
+      1024px; sidebar collapse/expand re-confirmed working at 1920px.
+- [x] A real add-goal form submission end-to-end on `/learning/goals` (existing
+      `GoalsManager` functionality, untouched by this consolidation) — confirms
+      existing workflows still work, per the brief's own §12.8.
+- [x] `/dashboard/wallet` (commerce credit wallet, a different business division)
+      loads with no error and no overflow — confirms this consolidation didn't
+      spill over into code it wasn't meant to touch.
+- [x] Zero app-caused browser console errors across the pages checked.
+- [x] **One real, honestly-disclosed finding, not fixed this pass**: at the two
+      narrowest widths (360px/390-430px, specifically *not* reproducing at 768px+),
+      the floating WhatsApp/chat buttons can visually overlap the bottom of
+      `/learning/lectures`'s own info panel (confirmed by real
+      `getBoundingClientRect()` overlap, not a screenshot guess) — the three-paragraph
+      disclaimer text, not any button/save control/form field. Left open rather than
+      risk a late structural change: the brief's own dismiss requirement (Phase C5)
+      already gives a student a one-tap way to clear it, and the overlapped content is
+      informational text, not a functional control. Flagged as a candidate for a
+      focused follow-up (e.g. a reserved right-side gutter on narrow Learning Studio
+      pages) rather than silently left out of this report.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean —
+      re-confirmed one final time at the close of this phase, no code changes made.
+
+**Consolidation totals (Phases C1-C6, `git diff --stat` across the six commits)**: 38
+files changed, +1155/-420 lines. New: `src/components/ui/` (10 primitives — Button,
+IconButton, Card, Input, Select, Textarea, SectionHeader, EmptyState, LoadingState,
+ErrorMessage, StatusBadge, Modal — 12 files), `LearningPageLayout.tsx`,
+`LearningSidebar.tsx`. Modified: `globals.css` (design tokens), `Navbar.tsx` (header
+grid), `LearningNav.tsx` (grouped mobile drawer), `next.config.ts` (CSP fix),
+`LectureRecorder.tsx` (full redesign), `ChatWidget.tsx`/`WhatsAppButton.tsx` (dismiss
+controls), and 14 Learning Studio `page.tsx` files rolled onto the new layout/
+primitives. **CSS removed**: no global CSS rules were deleted (the existing color
+system and `card-surface` class were already consistent, confirmed by the Phase 0
+audit, and deliberately left alone) — the actual reduction is in *duplicated inline
+Tailwind strings* collapsed into the 12 shared components above (the 98-times-repeated
+input string, the 29-times-repeated error-message string, and the 15+ distinct button
+padding combinations found in the original audit are now each expressed once).
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
