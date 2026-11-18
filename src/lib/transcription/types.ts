@@ -9,8 +9,11 @@ export type TranscriptionSegment = {
   startSeconds: number;
   endSeconds: number;
   text: string;
-  // Only ever set by a provider that does real diarization (none does yet) —
-  // never invented from the free Gemini pipeline's own prompting.
+  // Gemini's own best-effort guess at a speaker change ("Speaker 1" etc.),
+  // set only when it judges multiple voices plausible — never real
+  // (voice-fingerprinting) diarization. Always surfaced alongside the
+  // TranscriptionResult.warnings line that says so, never silently
+  // presented as more certain than it is.
   speaker?: string;
 };
 
@@ -25,5 +28,9 @@ export type TranscriptionResult = {
 };
 
 export interface TranscriptionProvider {
-  transcribe(bytes: Buffer, mimeType: string): Promise<TranscriptionResult>;
+  // languageHint: an optional student-supplied hint ("French", "Twi", ...),
+  // used only on an explicit retranscribe request — never guessed up front.
+  // The provider must still transcribe what it actually hears if the audio
+  // doesn't match the hint, not force a mismatched language onto it.
+  transcribe(bytes: Buffer, mimeType: string, languageHint?: string): Promise<TranscriptionResult>;
 }

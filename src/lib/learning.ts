@@ -99,8 +99,22 @@ export type LectureRecording = {
   file_size_bytes: number | null;
   transcript: string | null;
   summary: string | null;
+  language: string | null;
+  transcript_warnings: string[] | null;
   status: LectureStatus;
   error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LectureTranscriptSegment = {
+  id: string;
+  lecture_id: string;
+  segment_index: number;
+  start_seconds: number;
+  end_seconds: number;
+  text: string;
+  speaker: string | null;
   created_at: string;
   updated_at: string;
 };

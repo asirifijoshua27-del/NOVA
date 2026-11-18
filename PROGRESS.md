@@ -2030,6 +2030,81 @@ Tailwind strings* collapsed into the 12 shared components above (the 98-times-re
 input string, the 29-times-repeated error-message string, and the 15+ distinct button
 padding combinations found in the original audit are now each expressed once).
 
+## Nova Lecture Capture Phase 2b — Transcript segments, editing, language, speaker labels, retry — ✅ DONE, live-verified (2026-11-18)
+Returned to the Phase 2 master plan's next item. Phase 2a's `geminiProvider.ts` already
+computed structured `{ text, segments, language, warnings }` per transcription, but the
+route only ever saved `result.text` — the segments, language, and warnings were silently
+discarded. This phase closes that gap on infrastructure Phase 2a already built, adds
+best-effort AI-inferred speaker turns, and adds a retranscribe/retry path.
+
+- [x] **Database** (`supabase/schema.sql` §23): `lecture_recordings` gains `language`
+      and `transcript_warnings` columns; new `lecture_transcript_segments` table
+      (ownership-via-join RLS via `lecture_recordings`, same recursion-safe pattern as
+      `lecture_ai_jobs`) stores one row per timestamped segment, with `speaker` nullable
+      and never fabricated.
+- [x] **`geminiProvider.ts`**: system prompt now optionally emits `(Speaker N)` per
+      segment when the model judges multiple voices plausible — parsed into
+      `segment.speaker`, left `undefined` otherwise. Added an optional `languageHint`
+      parameter (used only on an explicit retranscribe request, never guessed up front).
+      `warnings` now says, honestly, that any speaker label is "the AI's own best-effort
+      guess from context, not verified (voice-fingerprinting) diarization" — only added
+      when a tag is actually present; otherwise keeps the existing "no diarization" line.
+- [x] **Shared persistence helper** (`src/lib/lectureTranscriptionResult.ts`): both the
+      main upload route and the new retranscribe route call the same
+      `persistTranscriptionResult()`/`markTranscriptionFailed()` functions — delete-then-
+      insert the segments (so a retranscribe cleanly replaces them, never duplicates),
+      update `lecture_recordings.language`/`transcript_warnings`, and reindex for the AI
+      Tutor's search.
+- [x] **New `POST /api/learning/lectures/[id]/retranscribe`**: authenticated + ownership-
+      checked, accepts an optional `{ languageHint }`, re-downloads the existing
+      recording from storage (no new upload), flips status back to `processing`, and
+      runs the same background pipeline via `after()`. Works whether the lecture is
+      currently `ready` (student wants another attempt) or `failed` (this is also
+      Phase 2e's planned "reprocess failed" backend, arriving early since it's the same
+      route either way).
+- [x] **New `POST /api/learning/lectures/[id]/reindex`**: mirrors the existing notes
+      reindex route — re-embeds the lecture's current transcript after a manual edit.
+- [x] **`TranscriptSegments.tsx`** (new client component): one row per segment with a
+      clickable `[mm:ss]` timestamp that seeks the shared `<audio>` ref, a speaker label
+      when present, and an inline Edit → Textarea → Save flow that writes directly to
+      `lecture_transcript_segments` (RLS-bound client call), re-syncs the parent
+      `lecture_recordings.transcript`, and fires the reindex route.
+- [x] **`LectureRetranscribeButton.tsx`** (new): reveals an inline language-hint input,
+      posts to the retranscribe route, then reuses Phase 2a's existing
+      `LectureStatusPoller` (via `router.refresh()`) rather than duplicating polling
+      logic.
+- [x] **`src/app/learning/lectures/[id]/page.tsx`** rewritten: language badge next to
+      the status badge, `transcript_warnings` shown as a muted note block (never
+      hidden), Retranscribe button next to the Transcript heading and inside the
+      `failed`-state card. **Caught and fixed before testing**: an early draft moved the
+      only `<audio>` element inside the `ready`-only `TranscriptSegments`, which would
+      have silently removed audio playback during `processing`/`failed` states — added
+      back a conditional plain `<audio>` for non-ready statuses.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified against the real Supabase project and Gemini key** (schema
+      re-applied and confirmed live first):
+      - Full pipeline with a real synthetic multi-topic lecture WAV via a disposable
+        account: `language: "English"` detected correctly, both honest warning lines
+        present, 4 segments created with sane sequential timestamps and text matching
+        the audio's distinct topics.
+      - Edited a segment via the account's own RLS-bound session (not service-role) —
+        update succeeded, parent `transcript` stayed in sync, and the edited text was
+        found in `content_chunks` after the reindex call (re-embedding confirmed, not
+        assumed).
+      - Retranscribed with a language hint — segments were cleanly *replaced* (still 4,
+        not 8 — no duplication) and the stale edited text was gone, as expected since
+        retranscribing re-processes the original audio from scratch.
+      - Cross-account RLS: a second disposable account got 0 rows querying the first
+        account's `lecture_transcript_segments` directly.
+      - **Real browser check** (logged into `/learning/lectures` with a disposable
+        account, not just the automated script): uploaded lecture rendered with the
+        language badge, both warning lines, and all 4 segment rows with working
+        timestamp-seek (clicking `[0:09]` moved the audio player's `currentTime`
+        correctly) and a working inline edit (Edit → Textarea → Save persisted and
+        re-rendered the new text immediately, no console errors).
+      - All test data and both disposable accounts cleaned up afterward; working tree
+        confirmed clean of scratch files.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

@@ -2113,7 +2113,53 @@ $$;
 
 grant execute on function public.storage_usage_bytes() to authenticated;
 
--- 23. Promote your own account to admin ------------------------------------
+-- 23. Nova Lecture Capture Phase 2b: transcript segments, language, retry ---
+-- Phase 2a's TranscriptionProvider already returns structured segments +
+-- detected language + honest warnings (AI-estimated timestamps, no real
+-- diarization) — this phase is what finally persists them instead of
+-- discarding everything but the plain transcript text.
+alter table public.lecture_recordings
+  add column if not exists language text,
+  add column if not exists transcript_warnings text[];
+
+create table if not exists public.lecture_transcript_segments (
+  id uuid primary key default gen_random_uuid(),
+  lecture_id uuid not null references public.lecture_recordings (id) on delete cascade,
+  segment_index int not null,
+  start_seconds numeric(10, 2) not null,
+  end_seconds numeric(10, 2) not null,
+  text text not null,
+  speaker text, -- AI-inferred, best-effort only — never real diarization
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (lecture_id, segment_index)
+);
+
+alter table public.lecture_transcript_segments enable row level security;
+
+drop trigger if exists lecture_transcript_segments_set_updated_at on public.lecture_transcript_segments;
+create trigger lecture_transcript_segments_set_updated_at
+  before update on public.lecture_transcript_segments
+  for each row execute function public.set_updated_at();
+
+-- Ownership-via-join RLS, same pattern as lecture_ai_jobs (Phase 2a) —
+-- recursion-safe by construction (lecture_recordings' own policy never
+-- references this table).
+drop policy if exists "Students can manage their own lecture transcript segments" on public.lecture_transcript_segments;
+create policy "Students can manage their own lecture transcript segments"
+  on public.lecture_transcript_segments for all
+  using (exists (
+    select 1 from public.lecture_recordings lr
+    where lr.id = lecture_transcript_segments.lecture_id and (lr.customer_id = auth.uid() or public.is_admin())
+  ))
+  with check (exists (
+    select 1 from public.lecture_recordings lr
+    where lr.id = lecture_transcript_segments.lecture_id and lr.customer_id = auth.uid()
+  ));
+
+create index if not exists idx_lecture_transcript_segments_lecture_id on public.lecture_transcript_segments (lecture_id);
+
+-- 24. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.

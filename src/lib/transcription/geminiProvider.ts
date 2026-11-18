@@ -12,10 +12,11 @@ import type { TranscriptionProvider, TranscriptionResult, TranscriptionSegment }
 // upload once done rather than relying on that expiry.
 //
 // Timestamps here are the model's own best-effort estimate from context, NOT
-// frame-accurate ASR alignment, and there is no real (voice-fingerprinting)
-// speaker diarization — segments never get a `speaker` field from this
-// provider. Both caveats are surfaced via TranscriptionResult.warnings,
-// never silently presented as more precise than they are.
+// frame-accurate ASR alignment. Segments MAY get a best-effort `speaker` tag
+// when Gemini judges multiple voices plausible (Phase 2b) — this is still
+// not real (voice-fingerprinting) diarization, just the model's own guess
+// from context/tone, and is always paired with an honest warning line, never
+// silently presented as more certain than it is.
 
 export function isGeminiTranscriptionConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY);
@@ -31,20 +32,31 @@ const MODEL = "gemini-3.1-flash-lite";
 const NO_SPEECH_MARKER = "[No speech detected in this recording]";
 const INAUDIBLE_MARKER = "[inaudible]";
 
-const SYSTEM_PROMPT = `You transcribe spoken (or video) audio. Output ONLY the following, nothing else:
+function buildSystemPrompt(languageHint?: string): string {
+  return `You transcribe spoken (or video) audio. Output ONLY the following, nothing else:
 1. One line: "LANGUAGE: <language name>" — your best guess at the primary spoken language.
-2. Then one line per segment, each formatted exactly as "[mm:ss] text", breaking into a
-   new segment roughly every 10-20 seconds of speech or at a natural pause. Base [mm:ss]
-   on your own best estimate of elapsed time from the start of the recording — this is an
-   estimate, not frame-accurate.
+2. Then one line per segment, each formatted exactly as "[mm:ss] text", OR, only when you
+   judge multiple distinct speakers are plausible, "[mm:ss] (Speaker 1) text" (increment
+   the number per distinct voice you notice) — break into a new segment roughly every
+   10-20 seconds of speech, at a natural pause, or whenever the speaker changes. Base
+   [mm:ss] on your own best estimate of elapsed time from the start of the recording —
+   this is an estimate, not frame-accurate, and the speaker tag is your own best guess
+   from context/tone, not verified voice identification.
 Rules:
 - Transcribe the actual words spoken. Do not summarize, interpret, translate, or add
   commentary, headings, or notes of your own.
+- Only add a (Speaker N) tag when you are reasonably confident multiple people are
+  speaking — when in doubt, omit it rather than guess.
 - If a short stretch is unclear or inaudible, write "${INAUDIBLE_MARKER}" for that
   segment's text instead of guessing what was said.
 - If there is no intelligible speech anywhere in the recording, output exactly:
   LANGUAGE: unknown
-  [00:00] ${NO_SPEECH_MARKER}`;
+  [00:00] ${NO_SPEECH_MARKER}${
+    languageHint
+      ? `\nThe speaker is likely using ${languageHint} — but transcribe what you actually hear if the recording turns out to be in a different language; never force words from the hinted language onto audio that doesn't match it.`
+      : ""
+  }`;
+}
 
 function parseTimestamp(mm: string, ss: string): number {
   return Number(mm) * 60 + Number(ss);
@@ -53,7 +65,7 @@ function parseTimestamp(mm: string, ss: string): number {
 function parseResponse(raw: string): { language: string | null; segments: TranscriptionSegment[] } {
   const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
   let language: string | null = null;
-  const parsed: { start: number; text: string }[] = [];
+  const parsed: { start: number; text: string; speaker?: string }[] = [];
 
   for (const line of lines) {
     const langMatch = line.match(/^LANGUAGE:\s*(.+)$/i);
@@ -62,9 +74,15 @@ function parseResponse(raw: string): { language: string | null; segments: Transc
       language = value.toLowerCase() === "unknown" ? null : value;
       continue;
     }
-    const segMatch = line.match(/^\[(\d{1,3}):(\d{2})\]\s*(.*)$/);
+    // Optional "(Speaker N)" tag right after the timestamp — Gemini's own
+    // best-effort guess, only present when it judged multiple voices likely.
+    const segMatch = line.match(/^\[(\d{1,3}):(\d{2})\]\s*(?:\((Speaker\s*\d+)\)\s*)?(.*)$/i);
     if (segMatch) {
-      parsed.push({ start: parseTimestamp(segMatch[1], segMatch[2]), text: segMatch[3].trim() });
+      parsed.push({
+        start: parseTimestamp(segMatch[1], segMatch[2]),
+        speaker: segMatch[3] ? segMatch[3].replace(/\s+/g, " ").trim() : undefined,
+        text: segMatch[4].trim(),
+      });
     }
   }
 
@@ -72,12 +90,13 @@ function parseResponse(raw: string): { language: string | null; segments: Transc
     startSeconds: seg.start,
     endSeconds: i + 1 < parsed.length ? parsed[i + 1].start : seg.start,
     text: seg.text,
+    speaker: seg.speaker,
   }));
 
   return { language, segments };
 }
 
-async function transcribe(bytes: Buffer, mimeType: string): Promise<TranscriptionResult> {
+async function transcribe(bytes: Buffer, mimeType: string, languageHint?: string): Promise<TranscriptionResult> {
   const ai = getClient();
   const uploaded = await ai.files.upload({
     file: new Blob([new Uint8Array(bytes)], { type: mimeType }),
@@ -108,16 +127,20 @@ async function transcribe(bytes: Buffer, mimeType: string): Promise<Transcriptio
           ],
         },
       ],
-      config: { systemInstruction: SYSTEM_PROMPT },
+      config: { systemInstruction: buildSystemPrompt(languageHint) },
     });
 
     const raw = (response.text ?? "").trim();
     const { language, segments } = parseResponse(raw);
 
-    const warnings = [
-      "Timestamps are the AI's own best-effort estimate, not frame-accurate audio alignment.",
-      "Speaker turns are not identified — this provider has no real (voice-fingerprinting) diarization.",
-    ];
+    const warnings = ["Timestamps are the AI's own best-effort estimate, not frame-accurate audio alignment."];
+
+    const hasSpeakerTags = segments.some((s) => s.speaker);
+    warnings.push(
+      hasSpeakerTags
+        ? "Speaker labels are the AI's own best-effort guess from context, not verified (voice-fingerprinting) diarization."
+        : "Speaker turns are not identified — this provider has no real (voice-fingerprinting) diarization.",
+    );
 
     const noSpeech = segments.length === 1 && segments[0].text === NO_SPEECH_MARKER;
     const text = noSpeech ? "" : segments.map((s) => s.text).filter((t) => t !== INAUDIBLE_MARKER).join(" ").trim();

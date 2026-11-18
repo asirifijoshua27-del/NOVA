@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import { getTranscriptionProvider, isTranscriptionConfigured } from "@/lib/transcription";
-import { isEmbeddingsConfigured, reindexContent } from "@/lib/embeddings";
+import { persistTranscriptionResult, markTranscriptionFailed } from "@/lib/lectureTranscriptionResult";
 
 // Vercel's documented Functions duration limit (every plan, including the
 // free "Hobby" tier this app targets, per README.md) — gives the after()
@@ -137,37 +137,11 @@ export async function POST(request: NextRequest) {
 
       const bytes = Buffer.from(await downloaded.arrayBuffer());
       const result = await getTranscriptionProvider().transcribe(bytes, mimeType);
-
-      await supabase.from("lecture_recordings").update({ status: "ready", transcript: result.text }).eq("id", lecture.id);
-      await supabase
-        .from("lecture_ai_jobs")
-        .update({ status: "completed" })
-        .eq("lecture_id", lecture.id)
-        .eq("job_type", "transcribe");
-
-      if (result.text && isEmbeddingsConfigured()) {
-        try {
-          await reindexContent({
-            supabase,
-            customerId: user.id,
-            sourceType: "lecture",
-            sourceId: lecture.id,
-            sourceTitle: fileName,
-            text: result.text,
-          });
-        } catch (err) {
-          console.error(`Reindexing lecture ${lecture.id} failed:`, err instanceof Error ? err.message : err);
-        }
-      }
+      await persistTranscriptionResult({ supabase, lectureId: lecture.id, customerId: user.id, fileName, result });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Transcription failed.";
       console.error(`Lecture transcription failed for ${lecture.id}:`, message);
-      await supabase.from("lecture_recordings").update({ status: "failed", error: message }).eq("id", lecture.id);
-      await supabase
-        .from("lecture_ai_jobs")
-        .update({ status: "failed", error: message })
-        .eq("lecture_id", lecture.id)
-        .eq("job_type", "transcribe");
+      await markTranscriptionFailed(supabase, lecture.id, message);
     }
   });
 
