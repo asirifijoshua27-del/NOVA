@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import HabitsManager from "@/components/HabitsManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import { recentDates } from "@/lib/habits";
 import type { HabitLog, PersonalHabit } from "@/lib/learning";
 
@@ -38,13 +39,11 @@ export default async function HabitsPage() {
       : { data: [] as HabitLog[] };
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Habits</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Track recurring study habits — check off each day you keep one up and watch your
-        streak build. A streak resets if you miss a day, but your history stays.
-      </p>
+    <LearningPageLayout
+      title="Habits"
+      description="Track recurring study habits — check off each day you keep one up and watch your streak build. A streak resets if you miss a day, but your history stays."
+    >
       <HabitsManager initialHabits={habits ?? []} initialLogs={logs ?? []} />
-    </div>
+    </LearningPageLayout>
   );
 }

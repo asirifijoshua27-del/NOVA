@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import StudentProfileForm from "@/components/StudentProfileForm";
 import TeacherProfileToggle from "@/components/TeacherProfileToggle";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { StudentProfile } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -24,10 +25,10 @@ export default async function LearningProfilePage() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <h1 className="text-2xl font-bold">Settings</h1>
-      <p className="mt-2 text-sm text-white/60">Your learning profile — visible only to you.</p>
-      <StudentProfileForm profile={profile} />
-      <TeacherProfileToggle isTeacher={Boolean(teacherProfile)} />
+      <LearningPageLayout title="Settings" description="Your learning profile — visible only to you.">
+        <StudentProfileForm profile={profile} />
+        <TeacherProfileToggle isTeacher={Boolean(teacherProfile)} />
+      </LearningPageLayout>
     </div>
   );
 }

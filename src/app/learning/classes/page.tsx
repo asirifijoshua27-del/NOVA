@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import ClassesManager from "@/components/ClassesManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { SchoolClass } from "@/lib/classroom";
 import type { Institution, InstitutionMembership } from "@/lib/institution";
 
@@ -48,18 +49,16 @@ export default async function ClassesPage() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Classes</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Join a class with a code from your teacher, or — if you&apos;re a teacher — create
-        one and share its code with your students.
-      </p>
+    <LearningPageLayout
+      title="Classes"
+      description="Join a class with a code from your teacher, or — if you're a teacher — create one and share its code with your students."
+    >
       <ClassesManager
         isTeacher={Boolean(teacherProfile)}
         initialTeacherClasses={teacherClasses ?? []}
         initialJoinedClasses={joinedClasses}
         institution={institution}
       />
-    </div>
+    </LearningPageLayout>
   );
 }

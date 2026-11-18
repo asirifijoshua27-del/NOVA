@@ -5,6 +5,10 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import DocumentUploadForm from "@/components/DocumentUploadForm";
+import LearningPageLayout from "@/components/LearningPageLayout";
+import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import StatusBadge from "@/components/ui/StatusBadge";
 import { DOCUMENT_STATUS_LABELS, type Course, type StudentDocument } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "My Documents" };
@@ -28,37 +32,26 @@ export default async function DocumentsPage() {
   ]);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">My Documents</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Upload a scanned page, past paper, or photo of your notes — text is extracted
-        automatically so you can read it and ask questions about it.
-      </p>
-
-      <div className="mt-6">
-        <DocumentUploadForm courses={courses ?? []} />
-      </div>
+    <LearningPageLayout
+      title="My Documents"
+      description="Upload a scanned page, past paper, or photo of your notes — text is extracted automatically so you can read it and ask questions about it."
+    >
+      <DocumentUploadForm courses={courses ?? []} />
 
       <div className="mt-6 space-y-3">
-        {(!documents || documents.length === 0) && (
-          <p className="text-sm text-white/50">No documents yet — upload your first one above.</p>
-        )}
+        {(!documents || documents.length === 0) && <EmptyState message="No documents yet — upload your first one above." />}
         {documents?.map((d) => (
-          <Link
-            key={d.id}
-            href={`/learning/documents/${d.id}`}
-            className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 hover:border-brand-purple-400/40"
-          >
-            <div>
-              <p className="font-semibold">{d.file_name}</p>
-              <p className="mt-1 text-xs text-white/50">{new Date(d.created_at).toLocaleString()}</p>
-            </div>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${DOCUMENT_STATUS_LABELS[d.status].color}`}>
-              {DOCUMENT_STATUS_LABELS[d.status].label}
-            </span>
+          <Link key={d.id} href={`/learning/documents/${d.id}`} className="block">
+            <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3 hover:border-brand-purple-400/40">
+              <div>
+                <p className="font-semibold">{d.file_name}</p>
+                <p className="mt-1 text-xs text-white/50">{new Date(d.created_at).toLocaleString()}</p>
+              </div>
+              <StatusBadge label={DOCUMENT_STATUS_LABELS[d.status].label} colorClassName={DOCUMENT_STATUS_LABELS[d.status].color} />
+            </Card>
           </Link>
         ))}
       </div>
-    </div>
+    </LearningPageLayout>
   );
 }

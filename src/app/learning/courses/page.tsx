@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import CoursesManager from "@/components/CoursesManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { Course, PersonalTask } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "My Courses" };
@@ -41,13 +42,11 @@ export default async function CoursesPage() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">My Courses</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Progress is based on assignments (tasks) linked to each course — add some from a
-        course&apos;s page to start tracking it.
-      </p>
+    <LearningPageLayout
+      title="My Courses"
+      description="Progress is based on assignments (tasks) linked to each course — add some from a course's page to start tracking it."
+    >
       <CoursesManager initialCourses={courses ?? []} progressByCourse={progressByCourse} />
-    </div>
+    </LearningPageLayout>
   );
 }

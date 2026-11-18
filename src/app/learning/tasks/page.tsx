@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import TasksManager from "@/components/TasksManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { Course, PersonalTask } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Assignments & Tasks" };
@@ -32,13 +33,11 @@ export default async function TasksPage() {
   ]);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Assignments &amp; Tasks</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Link a task to a course to track it as an assignment on that course&apos;s progress bar —
-        or leave it general for anything else you need to get done.
-      </p>
+    <LearningPageLayout
+      title="Assignments & Tasks"
+      description="Link a task to a course to track it as an assignment on that course's progress bar — or leave it general for anything else you need to get done."
+    >
       <TasksManager initialTasks={tasks ?? []} courses={courses ?? []} />
-    </div>
+    </LearningPageLayout>
   );
 }

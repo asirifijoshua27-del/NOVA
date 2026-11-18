@@ -4,6 +4,10 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
+import LearningPageLayout from "@/components/LearningPageLayout";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
 import type { StudentNote } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Your Notes" };
@@ -24,23 +28,18 @@ export default async function NotesPage() {
     .returns<StudentNote[]>();
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">My Notes</h1>
-        <Link href="/learning/notes/new" className="rounded-full bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 py-2 text-sm font-semibold text-white">
-          + New note
-        </Link>
-      </div>
-
-      <div className="mt-6 space-y-3">
-        {(!notes || notes.length === 0) && <p className="text-sm text-white/50">No notes yet — click &quot;New note&quot; to write your first one.</p>}
+    <LearningPageLayout title="My Notes" action={<Button href="/learning/notes/new">+ New note</Button>}>
+      <div className="space-y-3">
+        {(!notes || notes.length === 0) && <EmptyState message='No notes yet — click "New note" to write your first one.' />}
         {notes?.map((n) => (
-          <Link key={n.id} href={`/learning/notes/${n.id}`} className="card-surface block rounded-xl p-4 hover:border-brand-purple-400/40">
-            <p className="font-semibold">{n.title}</p>
-            <p className="mt-1 text-xs text-white/50">{new Date(n.updated_at).toLocaleString()}</p>
+          <Link key={n.id} href={`/learning/notes/${n.id}`} className="block">
+            <Card padding="sm" className="hover:border-brand-purple-400/40">
+              <p className="font-semibold">{n.title}</p>
+              <p className="mt-1 text-xs text-white/50">{new Date(n.updated_at).toLocaleString()}</p>
+            </Card>
           </Link>
         ))}
       </div>
-    </div>
+    </LearningPageLayout>
   );
 }

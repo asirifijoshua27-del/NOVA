@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import BudgetManager from "@/components/BudgetManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { BudgetCategory, BudgetTransaction } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Budget" };
@@ -33,13 +34,11 @@ export default async function BudgetPage() {
   ]);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Budget</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Track personal income and expenses — optionally against categories with a monthly
-        limit. Shows the current month only.
-      </p>
+    <LearningPageLayout
+      title="Budget"
+      description="Track personal income and expenses — optionally against categories with a monthly limit. Shows the current month only."
+    >
       <BudgetManager initialCategories={categories ?? []} initialTransactions={transactions ?? []} />
-    </div>
+    </LearningPageLayout>
   );
 }

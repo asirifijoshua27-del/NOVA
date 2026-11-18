@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import TutorChat from "@/components/TutorChat";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { Course } from "@/lib/learning";
 import type { ResearchProject } from "@/lib/research";
 
@@ -45,16 +46,11 @@ export default async function TutorPage({
     .returns<Course[]>();
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">AI Tutor</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Ask questions, get concepts explained, and work through problems — optionally
-        scoped to one of your courses. This tutor doesn&apos;t see your notes, documents,
-        or lecture recordings; it reasons from general knowledge, the same way the
-        site-wide chat assistant does.
-      </p>
-
+    <LearningPageLayout
+      title="AI Tutor"
+      description="Ask questions, get concepts explained, and work through problems — optionally scoped to one of your courses. This tutor doesn't see your notes, documents, or lecture recordings; it reasons from general knowledge, the same way the site-wide chat assistant does."
+    >
       <TutorChat courses={courses ?? []} researchContext={researchContext} />
-    </div>
+    </LearningPageLayout>
   );
 }

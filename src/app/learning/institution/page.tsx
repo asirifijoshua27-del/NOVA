@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
 import SupabaseSetupNotice from "@/components/SupabaseSetupNotice";
 import InstitutionManager from "@/components/InstitutionManager";
+import LearningPageLayout from "@/components/LearningPageLayout";
 import type { ClassSummaryRow, Institution, InstitutionMembership } from "@/lib/institution";
 
 export const metadata: Metadata = { title: "Institution" };
@@ -53,13 +54,11 @@ export default async function InstitutionPage() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Institution</h1>
-      <p className="mt-2 text-sm text-white/60">
-        Group your classes under one organization — create one to become its admin, or
-        join with an invite code as a teacher.
-      </p>
+    <LearningPageLayout
+      title="Institution"
+      description="Group your classes under one organization — create one to become its admin, or join with an invite code as a teacher."
+    >
       <InstitutionManager membership={membership} institution={institution} teachers={teachers} classSummary={classSummary} />
-    </div>
+    </LearningPageLayout>
   );
 }

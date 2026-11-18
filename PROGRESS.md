@@ -1952,6 +1952,34 @@ one page doesn't lose the option to reach support entirely on some future visit.
 - [ ] **Not yet built**: rolling the C3 primitives out across the other ~13 Learning
       Studio pages (C6), the final multi-width testing report with screenshots (C7).
 
+## Nova UI/UX Consolidation Phase C6 — Roll `LearningPageLayout` + primitives out to the remaining pages — ✅ DONE, live-verified (2026-11-16)
+Migrated the other 13 top-level Learning Studio pages (every sidebar link except
+Overview, which is a dense multi-section dashboard with no single title+description
+shape to standardize, and My Lectures, already done in C4) onto `LearningPageLayout`,
+plus `Card`/`EmptyState`/`StatusBadge`/`Button` wherever a page's own list/empty-state
+markup matched those primitives: `courses`, `notes`, `documents`, `research`, `tutor`,
+`planner`, `tasks`, `calendar`, `habits`, `budget`, `classes`, `institution`, `profile`.
+
+- [x] Extended `LearningPageLayout` with an optional `action` slot (title+description
+      on the left, one call-to-action button on the right) — a real, repeated shape
+      already in the app (`notes`'s "+ New note", `research`'s "+ New project"), not a
+      new one invented for this phase.
+- [x] `profile/page.tsx` keeps its own `max-w-xl` wrapper around the whole
+      `LearningPageLayout` (a deliberately narrower settings form) — the layout
+      primitive itself adds no width constraint of its own, so nesting it inside an
+      existing width wrapper works exactly as it should.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified** with a disposable account: fetched all 13 migrated routes
+      directly and confirmed each returns 200 with its own correct title rendered (not
+      just the shared "Learning Studio" header) and no error boundary in the response
+      HTML; screenshotted `research` (title+description+action button layout) and
+      `notes` (title+action button, mobile width) to confirm the new `action` slot
+      renders and wraps correctly; confirmed the "+ New project"/"+ New note" buttons
+      are real `<a href>` links to the correct routes, not dead buttons; zero horizontal
+      overflow at 375px on every page checked.
+- [ ] **Not yet built**: the final multi-width testing pass + written report with
+      screenshots (C7) — the last phase on this plan.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
