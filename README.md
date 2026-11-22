@@ -25,6 +25,10 @@ Open [http://localhost:3000](http://localhost:3000). The public website works wi
 **zero environment variables** — auth/dashboards light up once you connect Supabase
 (see below).
 
+Ready to put this online? See [DEPLOYMENT.md](./DEPLOYMENT.md) for the full
+GitHub → Vercel walkthrough, including post-deploy steps like setting your real domain
+and switching Paystack to its live key.
+
 ## Connecting the database & auth (Supabase, free tier)
 
 1. Create a free project at [supabase.com](https://supabase.com) (no card required).

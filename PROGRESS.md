@@ -1410,7 +1410,7 @@ Phase 0 assessment.
       it and the only per-route risk (wrong arguments, wrong field) is exactly what
       `tsc`'s strict typing throughout this codebase already catches at compile time.
 
-## Phase 8 — Testing, security hardening, deployment, docs — ⏳ IN PROGRESS (8a, 8b done)
+## Phase 8 — Testing, security hardening, deployment, docs — ✅ DONE (8a, 8b, 8c all done)
 
 ### Phase 0 audit (done directly against the real codebase, not assumed)
 - **Testing**: confirmed zero automated tests exist anywhere — no test files, no test
@@ -1546,6 +1546,50 @@ everything" in one unrealistic pass.
       bundle entries appeared for them). `npm audit` re-run after installing `vitest`'s
       own dependency tree — still exactly the same 9 findings (7 moderate, 2 high) as
       Phase 8a, already documented there — nothing new introduced.
+
+### Phase 8c — Deployment readiness + docs — ✅ DONE (2026-11-22)
+The last deferred piece of Phase 8's Phase 0 audit: no `DEPLOYMENT.md`, no CI. Picked up
+after the Lecture Capture Phase 2 brief (2a-2g) closed in full, over Mobile Support
+M2-M5 (the user's explicit choice between the two remaining open threads).
+
+- [x] **New `DEPLOYMENT.md`**: a GitHub → Vercel walkthrough distinct from README's
+      local-setup framing — every env var and what it's needed for (table form), plus
+      the steps that only apply to a *hosted* environment (setting
+      `NEXT_PUBLIC_SITE_URL` to the real domain, pointing `schema.sql` at a production
+      Supabase project if separate from local dev, promoting the first real admin
+      account on production, updating the Paystack webhook to the real domain instead
+      of a local ngrok tunnel, switching to the Paystack live key). Confirmed
+      `next.config.ts` has nothing that blocks a standard Vercel deploy (plain Next.js
+      16 app — Turbopack builder, Cache Components, PPR are all natively supported, no
+      custom server).
+- [x] **New `.github/workflows/ci.yml`**: runs on every push/PR — `tsc --noEmit`,
+      `npm run build`, `npm test` (`vitest run`), needing zero secrets (every AI/payment
+      feature in this app gates on its own "is configured" check rather than failing at
+      build time, confirmed throughout every phase this session).
+- [x] **Found before shipping, not after**: the plan originally also called for running
+      `npm run lint` in CI (the script already existed, just never run there) — running
+      it locally first surfaced **18 pre-existing lint errors across unrelated files**
+      (`TeacherProfileToggle.tsx`'s `<a>` instead of `<Link>`, `WhatsAppButton.tsx`
+      calling `setState` synchronously in an effect, `any` types in
+      `videoGeneration.ts`, a couple of unused-var warnings elsewhere) — none touched by
+      this phase. Fixing them would have been unplanned scope creep into unrelated
+      files for a "deployment + docs" phase, so lint stays in the workflow for
+      visibility but runs with `continue-on-error: true` rather than silently dropping
+      it or silently fixing unrelated code. Documented as its own future cleanup, not
+      bundled in here.
+- [x] **`README.md`**: one new line pointing at `DEPLOYMENT.md`.
+- [x] **No GitHub remote existed for this repo at all** before this phase — confirmed
+      via `git remote -v`. The user wants a real one (not just a prepared-for-later CI
+      file) so it actually runs; `gh` isn't installed on this machine (checked Bash and
+      PowerShell), so the empty repo is created by the user directly on github.com
+      rather than via `gh repo create`, with the push itself handled once they share the
+      repo URL.
+- [x] **Verified**: `npx tsc --noEmit`, `npm run build`, `npm test` (the exact commands
+      `ci.yml` runs) all pass clean after adding the workflow file. `ci.yml`'s YAML
+      parsed and validated directly (can't be run against a real GitHub Actions runner
+      without a remote yet).
+
+**This closes Phase 8 in full — 8a, 8b, and 8c are all done.**
 
 ## Performance fix — duplicate auth check on every page load — ✅ DONE (2026-11-15)
 The user reported login feels slow. Measured it live against the real dev server's own
