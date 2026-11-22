@@ -2379,6 +2379,38 @@ ephemeral (Phase 2c), nothing persisted to pull.
       - All seeded test data and the disposable account cleaned up afterward; working
         tree confirmed clean of scratch files.
 
+## Nova Lecture Capture Phase 2g — Credits — ✅ DONE (decided, no code change) (2026-11-22)
+Last item on the master Lecture Capture Phase 2 brief — the credit-metering policy
+explicitly deferred to this phase every time it came up in 2c/2d/2e/2f. Audited the
+existing credits/wallet system before bringing this to the user, since pricing is a
+business decision, not an engineering one:
+
+- **How it actually works**: `wallets.balance` + an append-only `credit_transactions`
+  ledger, with all charge/refund logic living in three Postgres `SECURITY DEFINER` RPCs
+  (`start_generation_job`/`complete_generation_job`/`fail_generation_job`,
+  `supabase/schema.sql` §§11-15) — `src/lib/credits.ts` itself is just types, no logic.
+  Costs are rows in `generation_pricing` (admin-editable via `/admin/credits`), charged
+  exclusively through `POST /api/generation/start`. Today the only metered services are
+  Studio's image/video generation and the CV builder's `.docx` export (10-200 credits
+  each) — no learning-AI feature of any kind (quiz, summary, document Q&A, embeddings,
+  or any Lecture Capture feature) touches this system at all; the free/unmetered state
+  is total, not partial, confirmed by both the code and explicit prior design notes.
+- **Why metering would be a choice, not a necessity**: Studio's image/video generation
+  is metered because Gemini's free tier for those models is $0/hard-quota (confirmed via
+  live 429/`RESOURCE_EXHAUSTED` testing in an earlier phase) — real backend cost per
+  call. Lecture Capture only makes text/audio-understanding calls (transcription, notes,
+  chat, etc.), and every live test of those throughout Phases 2a-2f reported zero
+  billing/quota friction. Nothing in the codebase or prior testing shows Gemini usage
+  being strained by Lecture Capture at current or anticipated scale.
+- **User decision** (via AskUserQuestion, given this factual picture): **keep Lecture
+  Capture entirely free** — no credit charges for transcription, notes, flashcards,
+  short-answer practice, the mock exam, the lecture chat, or PDF export. This matches
+  every other learning-AI feature in the app and requires no code change: no new
+  `generation_pricing` row, no wallet check, nothing wired into `generation/start`.
+
+**This closes the Lecture Capture Phase 2 master brief in full — Phases 2a through 2g
+are all built, live-verified, and committed.**
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.
