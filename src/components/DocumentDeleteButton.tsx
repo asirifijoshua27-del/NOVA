@@ -6,11 +6,11 @@ import { createClient } from "@/lib/supabase/client";
 
 export default function DocumentDeleteButton({
   documentId,
-  storagePath,
+  storagePaths,
   fileName,
 }: {
   documentId: string;
-  storagePath: string;
+  storagePaths: string[];
   fileName: string;
 }) {
   const router = useRouter();
@@ -20,7 +20,7 @@ export default function DocumentDeleteButton({
     if (!window.confirm(`Delete "${fileName}"? This can't be undone.`)) return;
 
     const supabase = createClient();
-    const { error: storageError } = await supabase.storage.from("student-documents").remove([storagePath]);
+    const { error: storageError } = await supabase.storage.from("student-documents").remove(storagePaths);
     if (storageError) {
       setError(storageError.message);
       return;

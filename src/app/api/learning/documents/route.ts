@@ -4,8 +4,16 @@ import { createClient } from "@/lib/supabase/server";
 import { extractDocumentText, isDocumentIntelligenceConfigured } from "@/lib/documentIntelligence";
 import { isEmbeddingsConfigured, reindexContent } from "@/lib/embeddings";
 
-const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const MAX_FILES = 10;
 
 // One request/response cycle: upload -> insert -> extract -> update. Unlike
 // /api/generation/start, this never touches the credit wallet (nothing is
@@ -28,52 +36,67 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const file = formData.get("file");
-  if (!(file instanceof File)) {
+  const files = formData.getAll("file");
+  if (files.length === 0 || !files.every((f): f is File => f instanceof File)) {
     return NextResponse.json({ error: "Choose a file to upload first." }, { status: 400 });
   }
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    return NextResponse.json({ error: "Only PDF, PNG, JPEG, or WEBP files are accepted." }, { status: 400 });
+  if (files.length > MAX_FILES) {
+    return NextResponse.json({ error: `Choose at most ${MAX_FILES} files per document.` }, { status: 400 });
   }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return NextResponse.json({ error: "File is larger than 10MB." }, { status: 400 });
+  for (const f of files) {
+    if (!ALLOWED_MIME_TYPES.has(f.type)) {
+      return NextResponse.json({ error: "Only PDF, PNG, JPEG, WEBP, HEIC, or HEIF files are accepted." }, { status: 400 });
+    }
+    if (f.size > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json({ error: "Each file must be 10MB or smaller." }, { status: 400 });
+    }
   }
 
   const courseIdRaw = formData.get("courseId");
   const courseId = typeof courseIdRaw === "string" && courseIdRaw ? courseIdRaw : null;
 
   const supabase = await createClient();
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const path = `${user.id}/${crypto.randomUUID()}-${file.name}`;
+  const buffers = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
+  const paths = files.map((f) => `${user.id}/${crypto.randomUUID()}-${f.name}`);
 
-  const { error: uploadError } = await supabase.storage.from("student-documents").upload(path, bytes, {
-    contentType: file.type,
-  });
-  if (uploadError) {
-    return NextResponse.json({ error: uploadError.message }, { status: 500 });
+  for (let i = 0; i < files.length; i++) {
+    const { error: uploadError } = await supabase.storage.from("student-documents").upload(paths[i], buffers[i], {
+      contentType: files[i].type,
+    });
+    if (uploadError) {
+      await supabase.storage.from("student-documents").remove(paths.slice(0, i));
+      return NextResponse.json({ error: uploadError.message }, { status: 500 });
+    }
   }
+
+  const [firstFile] = files;
+  const [firstPath, ...restPaths] = paths;
 
   const { data: doc, error: insertError } = await supabase
     .from("student_documents")
     .insert({
       customer_id: user.id,
       course_id: courseId,
-      file_name: file.name,
-      storage_path: path,
-      mime_type: file.type,
+      file_name: firstFile.name,
+      storage_path: firstPath,
+      additional_storage_paths: restPaths,
+      mime_type: firstFile.type,
       status: "processing",
     })
     .select("id")
     .single();
 
   if (insertError || !doc) {
-    await supabase.storage.from("student-documents").remove([path]);
+    await supabase.storage.from("student-documents").remove(paths);
     return NextResponse.json({ error: insertError?.message ?? "Could not save this document." }, { status: 500 });
   }
 
   let extractedText: string | null = null;
   try {
-    extractedText = await extractDocumentText(bytes, file.type);
+    const pageTexts = await Promise.all(buffers.map((b, i) => extractDocumentText(b, files[i].type)));
+    extractedText = pageTexts.length > 1
+      ? pageTexts.map((t, i) => `--- Page ${i + 1} ---\n${t}`).join("\n\n")
+      : pageTexts[0];
     await supabase
       .from("student_documents")
       .update({ status: "ready", extracted_text: extractedText })
@@ -93,7 +116,7 @@ export async function POST(request: NextRequest) {
         customerId: user.id,
         sourceType: "document",
         sourceId: doc.id,
-        sourceTitle: file.name,
+        sourceTitle: firstFile.name,
         text: extractedText,
       });
     } catch (err) {

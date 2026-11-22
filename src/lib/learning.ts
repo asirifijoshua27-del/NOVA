@@ -73,6 +73,7 @@ export type StudentDocument = {
   course_id: string | null;
   file_name: string;
   storage_path: string;
+  additional_storage_paths: string[];
   mime_type: string;
   extracted_text: string | null;
   status: DocumentStatus;

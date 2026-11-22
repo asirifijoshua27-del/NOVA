@@ -59,7 +59,11 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
       )}
 
       <div className="mt-8">
-        <DocumentDeleteButton documentId={doc.id} storagePath={doc.storage_path} fileName={doc.file_name} />
+        <DocumentDeleteButton
+          documentId={doc.id}
+          storagePaths={[doc.storage_path, ...doc.additional_storage_paths]}
+          fileName={doc.file_name}
+        />
       </div>
     </div>
   );

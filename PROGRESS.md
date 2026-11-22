@@ -1797,10 +1797,67 @@ split the brief into phases — **only Phase M1 is built so far**.
       measured clearance above the fixed nav at true max scroll; at desktop width the
       original pill row renders completely unchanged, confirming desktop functionality
       was preserved.
-- [ ] **Not yet built**: mobile document upload type/source widening (M2), the
-      site-wide responsive pass beyond this phase's nav chrome (M3), PWA (M4), and the
-      final cross-device testing report (M5) — each is its own future phase per the
-      approved plan.
+- [ ] **Not yet built**: the site-wide responsive pass beyond this phase's nav chrome
+      (M3), PWA (M4), and the final cross-device testing report (M5) — each is its own
+      future phase per the approved plan.
+
+## Nova Learning Studio Mobile Support Phase M2 — Document upload type/source widening — ✅ DONE, live-verified (2026-11-22)
+The original 9-section mobile brief isn't quoted anywhere in this file — only
+paraphrased as "mobile document upload type/source widening" when it was split into
+phases — so the literal ask couldn't be recovered. Audited the current Document
+Intelligence upload form, then confirmed the interpretation with the user directly
+rather than guessing: widen accepted file *types* (HEIC/HEIF, the format an iPhone's
+camera defaults to, previously rejected outright) and widen *sources* (attach several
+photos/pages as one multi-page document, not just a single file).
+
+- [x] **Database** (`supabase/schema.sql` §26): `student_documents` gains
+      `additional_storage_paths text[]` (default `'{}'`) — `storage_path` stays the
+      first/primary file, so every existing row is unaffected.
+- [x] **`src/app/api/learning/documents/route.ts`**: `ALLOWED_MIME_TYPES` gains HEIC/
+      HEIF; reads `formData.getAll("file")` (1-10 files, validated before any upload
+      starts); extracts each page in parallel via `extractDocumentText`, concatenates
+      with `--- Page N ---` separators into one `extracted_text`; same all-or-nothing
+      failure handling as the existing single-file path.
+- [x] **`DocumentUploadForm.tsx`**: `accept` widened, `multiple` added, a small
+      pre-submit file list with per-file remove.
+- [x] **`DocumentDeleteButton.tsx`**: `storagePath: string` → `storagePaths: string[]`,
+      deletes every page's storage object, not just the first.
+- [x] **A second real blocker found live, not assumed away**: Supabase Storage
+      enforces its *own* bucket-level `allowed_mime_types`, independent of the app's
+      route-level check — an `image/heic` upload passed the route's validation cleanly
+      but was then rejected by `storage.objects` itself with "mime type image/heic is
+      not supported" (a 500, not the clean 400 the route's own check would give). Fixed
+      by widening the `student-documents` bucket's own `allowed_mime_types` in the same
+      schema file, re-applied live, and re-verified — confirms both gates now agree.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **A disclosed verification limitation, not silently skipped**: no real HEIC file
+      could be sourced or synthesized in this sandboxed environment (no camera, no
+      local HEIC encoder, and installing a Python HEIC library to make a test file was
+      blocked by this session's own permission controls). What *was* verified: a file
+      declared `image/heic` now passes both MIME gates (route + Storage bucket) and the
+      full pipeline completes successfully end-to-end (status `ready`, correct
+      extracted text) — but since the actual test bytes were PNG-encoded (just declared
+      as `image/heic`, the only way to drive a real request without genuine HEIC data),
+      this doesn't fully prove Gemini decodes genuine HEIC-encoded pixel data correctly.
+      Recommend a real-device test (an actual iPhone photo) before fully relying on it.
+- [x] **Live-verified against the real Supabase project** with a disposable account:
+      - A 3-file upload (synthetic canvas-generated PNGs with distinct text) produced
+        one `student_documents` row with `storage_path` + a 2-entry
+        `additional_storage_paths`, and `extracted_text` containing all three pages in
+        order with correct `--- Page N ---` separators — confirmed via both the
+        rendered detail page and a direct service-role query.
+      - Deleting that document removed the DB row **and all 3** storage objects
+        (confirmed individually) — not just the first, as the old single-path code
+        would have left behind.
+      - A single-file upload still works unchanged (backward compatibility confirmed).
+      - Submitting 11 files was rejected with a clear 400 before any upload started.
+      - Cross-account RLS: a second disposable account got 0 rows querying the first
+        account's `student_documents` directly.
+      - Real browser pass at the `mobile` (375×812) preset: confirmed the widened
+        `accept` value and `multiple` attribute directly in the rendered DOM, confirmed
+        the updated hint text, no layout overflow, no console errors.
+      - All test data, storage objects, and both disposable accounts cleaned up
+        afterward; working tree confirmed clean of scratch files.
 
 ## Nova UI/UX Consolidation Phase C1 — Design tokens + global header redesign — ✅ DONE, live-verified (2026-11-16)
 User (as a senior UI/UX reviewer) asked for a full design-system consolidation across

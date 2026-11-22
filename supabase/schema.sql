@@ -1090,11 +1090,16 @@ create index if not exists idx_student_documents_customer_id on public.student_d
 create index if not exists idx_student_documents_course_id on public.student_documents (course_id);
 
 -- Private bucket for uploaded documents, 10MB limit (matches order-files),
--- common scanned-document/image types only.
+-- common scanned-document/image types only. HEIC/HEIF added in Mobile
+-- Support Phase M2 — Supabase Storage enforces its own bucket-level
+-- allowed_mime_types independently of the app's own ALLOWED_MIME_TYPES
+-- check in the API route, so both had to be widened (found live: an
+-- image/heic upload passed the route's own check but was then rejected by
+-- storage.objects' insert with "mime type image/heic is not supported").
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'student-documents', 'student-documents', false, 10485760,
-  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']
 )
 on conflict (id) do update
   set file_size_limit = excluded.file_size_limit,
@@ -2259,7 +2264,14 @@ create policy "Students can manage their own lecture chat messages"
 create index if not exists idx_lecture_chat_messages_lecture_customer
   on public.lecture_chat_messages (lecture_id, customer_id, created_at);
 
--- 26. Promote your own account to admin ------------------------------------
+-- 26. Mobile Support Phase M2: multi-file document upload -------------------
+-- student_documents.storage_path stays the first/primary file (every
+-- existing row is unaffected); any extra pages from a multi-file upload go
+-- here. Default '{}' keeps single-file uploads exactly as they were.
+alter table public.student_documents
+  add column if not exists additional_storage_paths text[] not null default '{}';
+
+-- 27. Promote your own account to admin ------------------------------------
 -- Run this manually (with your own email) AFTER you have signed up once
 -- through /register. This is the only step that needs doing by hand —
 -- there is no public "become an admin" button, by design.
