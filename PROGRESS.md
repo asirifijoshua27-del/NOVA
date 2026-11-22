@@ -2311,6 +2311,74 @@ User decisions made explicitly (via AskUserQuestion):
       - All seeded test data and the disposable account cleaned up afterward; working
         tree confirmed clean of scratch files.
 
+## Nova Lecture Capture Phase 2f — PDF export — ✅ DONE, live-verified (2026-11-22)
+Master brief's "PDF export" item. Audited first: `@react-pdf/renderer` is already
+installed and already used by the Research & PDF Studio feature
+(`src/lib/researchExport.tsx` → a GET route → a plain `<a href>` download link) — this
+phase reuses that exact library and UX pattern rather than introducing a new one,
+scoped to PDF only (Research's own separate brief wanted DOCX too, for submission
+purposes; nothing in this brief asks for that here). Content inventory confirmed by
+audit: only what's actually persisted can be exported — transcript (flat or
+timestamped/speaker-labeled segments), summary, AI notes, and completed mock-exam
+scores. Flashcards/quiz/short-answer stay out by construction — they're explicitly
+ephemeral (Phase 2c), nothing persisted to pull.
+
+- [x] **New `src/lib/lecturePdfExport.tsx`** (`"server-only"`): `renderLecturePdf()`
+      mirrors `researchExport.tsx`'s `@react-pdf/renderer` conventions (same
+      `Times-Roman` family/heading scale, so every PDF this app produces looks like the
+      same family of documents). Title page (file name, lecturer, language, duration,
+      date) + a content page with Summary / Notes / Transcript / Mock Exam History
+      sections — each rendered only when its content actually exists, never an empty
+      heading. Notes are parsed with the exact `"## "`/`"- "` convention
+      `LectureNotesButton.tsx` already uses (a plain custom convention, not real
+      Markdown, so this doesn't pull in `marked`). Transcript uses
+      `lecture_transcript_segments` (giving the PDF `[mm:ss]` timestamps and speaker
+      labels Research's export can't offer) when they exist, falling back to the flat
+      transcript otherwise.
+- [x] **New `GET /api/learning/lectures/[id]/export/pdf`**: mirrors
+      `.../research/[id]/export/pdf/route.ts`'s exact shape — auth, ownership check,
+      `status !== "ready"` → 409 (a PDF needs an actual transcript), fetches segments +
+      completed exam attempts in parallel, returns the buffer with
+      `Content-Type: application/pdf` and a sanitized `Content-Disposition: attachment`
+      filename.
+- [x] **UI wiring, with a real pitfall caught before it shipped**: the new "Export"
+      section on the lecture detail page deliberately does **not** use the page's shared
+      `<Button href=...>` component — that prop renders a Next.js `<Link>`, which does
+      client-side soft-navigation and would try to treat this byte-stream download as a
+      page/RSC payload instead of triggering a native download. Used a plain `<a>`
+      instead (same reasoning Research's own download links already document, and the
+      same exception `LectureRecorder.tsx` already notes for its own upload label),
+      reusing Research's exact existing button-look class string for visual consistency.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified against the real Supabase project** (no Gemini calls needed — pure
+      rendering/query logic) with a disposable account and three seeded lectures (one
+      with a summary/notes/segments/a completed mock-exam attempt, one minimal with only
+      a flat transcript, one still `processing`):
+      - Confirmed the plain-`<a>` fix actually works: clicking the link triggers a real
+        browser download (`net::ERR_ABORTED` on the request is the expected signal for
+        an intercepted download, not a failure), not a broken client-side navigation.
+      - Fetched the PDF via `fetch()` from the authenticated page (bypassing the
+        download UI to inspect it directly) and confirmed `Content-Type`,
+        `Content-Disposition`, and the `%PDF-` magic bytes.
+      - **Decoded the actual bytes and extracted real text from the PDF** (not just
+        checking byte count) — the full lecture's PDF contained the title-page fields,
+        the exact summary text, the notes' headings/bullets, all three timestamped
+        transcript lines, and the `7.0 / 10 (70%)` mock-exam line; the minimal lecture's
+        PDF correctly had only the title page and transcript, with Summary/Notes/Mock-
+        Exam-History completely absent (confirms the "only render what exists" guard).
+      - Confirmed the still-`processing` lecture's export request returns 409, not a
+        broken/empty PDF.
+      - **Noted, not fixed** (pre-existing, not introduced here): the bullet character
+        (`•`) and em dash (`—`) extracted as a replacement character (`�`) via
+        `pypdf`'s text layer — the exact same literal-Unicode-character approach already
+        shipped in `researchExport.tsx`'s own list rendering, so this is either a
+        long-standing shared quirk of this PDF stack or purely a text-extraction-tool
+        artifact rather than a real rendering defect; fixing it (if it even needs
+        fixing) is a cross-cutting change belonging to both export features, not scoped
+        to this one.
+      - All seeded test data and the disposable account cleaned up afterward; working
+        tree confirmed clean of scratch files.
+
 ## Notes / decisions made
 - Chose Next.js over separate React + Express so one free Vercel deployment covers
   both frontend and backend — fewer moving parts for a non-developer to operate.

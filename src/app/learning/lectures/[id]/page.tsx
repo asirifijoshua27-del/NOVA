@@ -145,6 +145,23 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
 
           <div className="mt-6">
             <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Export</h2>
+              {/* A plain <a>, not <Button href=...> — Button's href renders a
+                  Next.js <Link>, which does client-side soft-navigation and
+                  would try to treat this byte-stream download as a page/RSC
+                  payload instead of triggering a native download (same
+                  reasoning as researchExport's own download links). */}
+              <a
+                href={`/api/learning/lectures/${lecture.id}/export/pdf`}
+                className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+              >
+                Download PDF
+              </a>
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Mock Exam</h2>
               <Button size="sm" href={`/learning/lectures/${lecture.id}/exam`}>Start mock exam</Button>
             </div>
