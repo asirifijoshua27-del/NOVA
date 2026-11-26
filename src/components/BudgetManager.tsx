@@ -150,7 +150,7 @@ export default function BudgetManager({
   return (
     <div className="mt-8">
       {/* This month's summary */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard label="Income" value={`${CURRENCY}${totalIncome.toFixed(2)}`} tone="text-green-300" />
         <SummaryCard label="Expense" value={`${CURRENCY}${totalExpense.toFixed(2)}`} tone="text-red-300" />
         <SummaryCard label="Net" value={`${CURRENCY}${net.toFixed(2)}`} tone={net >= 0 ? "text-green-300" : "text-red-300"} />

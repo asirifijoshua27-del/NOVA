@@ -1797,8 +1797,8 @@ split the brief into phases — **only Phase M1 is built so far**.
       measured clearance above the fixed nav at true max scroll; at desktop width the
       original pill row renders completely unchanged, confirming desktop functionality
       was preserved.
-- [ ] **Not yet built**: PWA (M4) and the final cross-device testing report (M5) — each
-      is its own future phase per the approved plan.
+- [x] **PWA (M4) and the final cross-device testing report (M5)**: both built, see
+      their own entries further down — the Mobile Support master brief is now closed.
 
 ## Nova Learning Studio Mobile Support Phase M2 — Document upload type/source widening — ✅ DONE, live-verified (2026-11-22)
 The original 9-section mobile brief isn't quoted anywhere in this file — only
@@ -2036,6 +2036,62 @@ phase rather than shipping the first approach once the second was clearly better
   - All scratch/diagnostic files (`public/__diag.js`, a temporary `isDev`/`compress`
     override in `next.config.ts` used only to rule out two now-disproven theories) were
     removed; working tree confirmed clean before committing.
+
+## Nova Learning Studio Mobile Support Phase M5 — Final cross-device testing report — ✅ DONE, live-verified (2026-11-26)
+Last item on the original 9-section mobile brief (M1's entry). M1 and M3 already swept
+and fixed Learning Studio specifically; M5's job was a genuinely final pass — the
+*whole* app, not just Learning Studio, since "cross-device" means all 66 pages — fixing
+anything real it found, and writing an honest closing report for the whole M1-M5 brief.
+
+- [x] **Found and fixed one real bug M3's own stated audit conclusion had missed**:
+      [`BudgetManager.tsx:153`](src/components/BudgetManager.tsx:153) — the
+      Income/Expense/Net summary row was a bare `grid-cols-3` with no responsive
+      variant, contradicting M3's claim that no Learning Studio file has one. Confirmed
+      live at 375px before fixing (each `text-xl font-extrabold` currency card squeezed
+      into ~100px) and after (`grid-cols-1 sm:grid-cols-3`: full-width stacked cards on
+      mobile, measured 317px-wide 3-across at 1280px desktop — no regression).
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-swept the 38 pages M1/M3 never touched** (the public marketing site,
+      cart/checkout, the account `/dashboard/*`, and `/admin/*`), at 375px via a
+      disposable Supabase account (deleted afterward) promoted to `admin` for the admin
+      pages, plus one real marketplace product added to cart to exercise the actual
+      checkout flow — zero horizontal overflow (`scrollWidth`/`innerWidth` compared,
+      not screenshots) on any of: `/`, `/pricing`, `/services`,
+      `/services/video-production`, `/portfolio`, `/marketplace` +
+      `/marketplace/[slug]`, `/contact`, `/cart`, `/checkout` (Pay button confirmed a
+      real 44px touch target), `/dashboard`, `/dashboard/studio`, `/dashboard/wallet`,
+      `/dashboard/orders/new`, `/admin/orders`, `/admin/products/new`.
+- [x] **Re-confirmed `ClassesManager`/`AssignmentsManager`** (created a temporary test
+      class + assignment via the service-role API to exercise real data, deleted
+      afterward): the recon that scoped this phase described these as having "modals,"
+      which turned out not to be the case on reading the actual source — correcting
+      that here rather than repeating it. Both the class roster page and the
+      assignment/grading page are plain full-page layouts; live-verified clean at 375px
+      regardless.
+- [x] **One landscape-mobile spot check** (812×375, since nothing in this codebase
+      handles orientation specially): `/learning/lectures` and `/` both confirmed clean
+      (`scrollWidth` 799 vs. `innerWidth` 812).
+- [x] All test data (one disposable Supabase auth user, a `teacher_profiles` row, one
+      `classes` row, one `class_assignments` row, one cart item) deleted afterward;
+      working tree confirmed clean of scratch scripts before this entry was written.
+
+**Known limitations, carried forward honestly rather than claimed away:**
+- **M4's own disclosed gap stands**: production PWA installation's full install step
+  was verified for correctness (every precached URL independently confirmed reachable)
+  and for lifecycle behavior (install→activate→control confirmed end-to-end against a
+  trimmed manifest), but the complete 76-URL manifest's install was never confirmed
+  completing inside this sandboxed browser automation pane specifically — isolated to
+  what looks like the pane's own network instrumentation struggling with the resulting
+  burst of concurrent fetches, not an application defect (Workbox/Serwist precache
+  manifests this size are standard in real production PWAs). Recommend a real
+  device/browser install test before fully relying on offline support.
+- **No real iOS/Android hardware was available in this environment at any point across
+  M1 through M5** — every check in this whole mobile-support brief was done via the
+  Browser pane's viewport emulation (exact pixel widths, not a real device's rendering
+  engine, touch behavior, or OS-level PWA install UI). This has been true of every
+  phase, not a new gap specific to M5, and is worth a real-device pass post-deploy.
+
+**This closes the entire Mobile Support master brief (M1 through M5) in full.**
 
 ## Nova UI/UX Consolidation Phase C1 — Design tokens + global header redesign — ✅ DONE, live-verified (2026-11-16)
 User (as a senior UI/UX reviewer) asked for a full design-system consolidation across
