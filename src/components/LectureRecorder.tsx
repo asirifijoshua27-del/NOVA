@@ -409,7 +409,12 @@ export default function LectureRecorder({ courses, userId }: { courses: Course[]
 
       {/* Recording limitations & permissions — one bounded, clearly readable
           section, per the brief's own §6 ask, instead of loose paragraphs. */}
-      <Card padding="sm" className="mt-4 bg-white/[0.02]">
+      {/* pr-16 below lg reserves clearance against the floating WhatsApp/chat
+          widgets, which reposition specifically on /learning routes below lg
+          (WhatsAppButton.tsx/ChatWidget.tsx) — without it, their fixed
+          right-5 position overlaps this disclaimer text at narrow widths
+          (confirmed live at 360-430px, not 768px+, in Phase C7). */}
+      <Card padding="sm" className="mt-4 bg-white/[0.02] pr-16 lg:pr-0">
         <p className="flex items-start gap-2 text-xs text-white/40">
           <span aria-hidden="true">ℹ</span>
           <span>

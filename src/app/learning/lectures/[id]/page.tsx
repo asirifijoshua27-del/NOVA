@@ -115,7 +115,14 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
             </div>
           )}
 
-          <div className="mt-4 flex items-center justify-between">
+          {/* pr-16 below lg on this and the next three header rows: live
+              testing found the wrapped button can land inside the floating
+              WhatsApp/chat widgets' fixed screen footprint at some scroll
+              positions (same root cause as LectureRecorder.tsx's info-panel
+              fix — those widgets are viewport-fixed, not page-position-fixed,
+              so any right-aligned row can coincide with them depending on
+              scroll offset, not just this one). */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pr-16 lg:pr-0">
             <h2 className="text-lg font-bold">Transcript</h2>
             <LectureRetranscribeButton lectureId={lecture.id} />
           </div>
@@ -137,14 +144,14 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
           )}
 
           <div className="mt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-16 lg:pr-0">
               <h2 className="text-lg font-bold">Chat about this lecture</h2>
               <Button size="sm" href={`/learning/lectures/${lecture.id}/chat`}>Open chat</Button>
             </div>
           </div>
 
           <div className="mt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-16 lg:pr-0">
               <h2 className="text-lg font-bold">Export</h2>
               {/* A plain <a>, not <Button href=...> — Button's href renders a
                   Next.js <Link>, which does client-side soft-navigation and
@@ -161,7 +168,7 @@ export default async function LectureDetailPage({ params }: { params: Promise<{ 
           </div>
 
           <div className="mt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-16 lg:pr-0">
               <h2 className="text-lg font-bold">Mock Exam</h2>
               <Button size="sm" href={`/learning/lectures/${lecture.id}/exam`}>Start mock exam</Button>
             </div>

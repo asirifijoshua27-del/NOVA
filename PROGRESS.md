@@ -1797,9 +1797,8 @@ split the brief into phases — **only Phase M1 is built so far**.
       measured clearance above the fixed nav at true max scroll; at desktop width the
       original pill row renders completely unchanged, confirming desktop functionality
       was preserved.
-- [ ] **Not yet built**: the site-wide responsive pass beyond this phase's nav chrome
-      (M3), PWA (M4), and the final cross-device testing report (M5) — each is its own
-      future phase per the approved plan.
+- [ ] **Not yet built**: PWA (M4) and the final cross-device testing report (M5) — each
+      is its own future phase per the approved plan.
 
 ## Nova Learning Studio Mobile Support Phase M2 — Document upload type/source widening — ✅ DONE, live-verified (2026-11-22)
 The original 9-section mobile brief isn't quoted anywhere in this file — only
@@ -1858,6 +1857,79 @@ photos/pages as one multi-page document, not just a single file).
         the updated hint text, no layout overflow, no console errors.
       - All test data, storage objects, and both disposable accounts cleaned up
         afterward; working tree confirmed clean of scratch files.
+
+## Nova Learning Studio Mobile Support Phase M3 — Site-wide responsive pass — ✅ DONE, live-verified (2026-11-22)
+Described as "the site-wide responsive pass beyond this phase's nav chrome" when the
+original 9-section mobile brief was split into phases. Audited first, same discipline as
+every prior phase: re-ran M1's own "how many Learning Studio files use a responsive
+Tailwind class" check — 60 of ~76 still don't, but reading a representative sample
+showed most are single-column pages/components that already degrade fine without one
+(confirmed: no Learning Studio file uses a raw `grid-cols-*` without an accompanying
+`sm:`/`md:` variant — every actual grid already got one, incidentally, via the separate
+Phase C consolidation work). Also confirmed Phase C (C1-C7) never did a page-content
+responsive pass of Learning Studio beyond a 13-page layout-primitive rollout and C7's
+narrow 4-page overflow check, so this phase isn't redundant with that work — but it also
+meant "add `sm:` classes to files without them" would mostly be busywork with no visible
+effect. Scoped instead to what the audit actually found broken or still open:
+
+- [x] **`HabitsManager.tsx`'s day-streak row** (`:167`): 14 un-wrapped `h-6 w-6`
+      circular buttons in a plain `flex gap-1.5` — confirmed ~414px of required width,
+      overflowing a 375px viewport (not previously caught since C7's overflow sweep
+      didn't include `/learning/habits`). Fixed with `overflow-x-auto` + `shrink-0` on
+      each circle — a horizontal-scroll strip, the standard low-risk pattern for a
+      fixed-size streak visualization, rather than shrinking circles illegibly or
+      wrapping into a broken multi-row grid.
+- [x] **`lectures/[id]/page.tsx`'s four section headers** (Transcript/Retranscribe,
+      Chat/Open chat, Export/Download PDF, Mock Exam/Start mock exam): used `flex
+      items-center justify-between` with no `flex-wrap`, unlike the file's own title row
+      and the exam-attempt `Card` — the one inconsistent pattern in an otherwise
+      wrap-everywhere file. Fixed by matching the existing `flex-wrap gap-2`/gap-3
+      pattern already used elsewhere in the same file.
+- [x] **A second, related overlap bug found live while verifying the fix above, not
+      assumed away**: after adding `flex-wrap`, the wrapped "Retranscribe" button still
+      landed inside the floating WhatsApp/chat widgets' fixed screen footprint at the
+      scroll position tested — confirmed with precise `getBoundingClientRect()` overlap
+      checks, not eyeballing. Root cause: those widgets are viewport-fixed
+      (`WhatsAppButton.tsx`/`ChatWidget.tsx`), not page-position-fixed, so any
+      right-aligned row can coincide with them depending on scroll offset — the same
+      mechanism as the C7 finding below, just a second concrete instance. Fixed by
+      extending the same `pr-16 lg:pr-0` gutter (see next item) to all four header rows,
+      bounded to the one file already in scope for this phase rather than a broader
+      chrome redesign.
+- [x] **Closed a known, disclosed-but-unfixed finding from Phase C7**
+      (`PROGRESS.md`'s own C7 entry): at 360-430px specifically (not 768px+), the
+      floating WhatsApp/chat buttons overlap `LectureRecorder.tsx`'s info-panel
+      disclaimer text — C7 explicitly left this as "a candidate for a focused follow-up
+      (e.g. a reserved right-side gutter on narrow Learning Studio pages)." Fixed with
+      `pr-16 lg:pr-0` on the info `Card`, reserving clearance specifically below `lg` —
+      the same breakpoint the widgets themselves already use for their own
+      `/learning`-route repositioning, so the fix is scoped to exactly the condition
+      that causes the overlap.
+- [x] `npx tsc --noEmit`, `npm run build`, `npx vitest run` (49 tests) all pass clean.
+- [x] **Live-verified against the real Supabase project and dev server**, using precise
+      `getBoundingClientRect()`-based overlap/overflow checks rather than eyeballing
+      screenshots:
+      - `/learning/habits`: confirmed the day-streak row scrolls within its own
+        container (visible scrollbar) instead of overflowing the page, with a real
+        10-day-streak habit.
+      - `/learning/lectures/[id]` (using a lecture with a deliberately long file name to
+        stress-test the worst case): confirmed all four header rows wrap cleanly with no
+        page overflow at 360px, and confirmed — via exact bounding-box overlap math, not
+        a visual guess — that each row's actual rightmost rendered control clears the
+        floating widgets' footprint with margin to spare; confirmed the gutter padding
+        is `0px` at desktop width (`lg:pr-0` correctly overriding), so desktop is
+        pixel-identical to before.
+      - `/learning/lectures` (the recorder's info panel): confirmed all three disclaimer
+        paragraphs clear the widget footprint at both 360px and 390px (the exact range
+        C7 found broken), and confirmed the same `0px`-at-desktop gutter behavior.
+      - A broader sweep of 6 Learning Studio pages C7 never checked (`/learning/courses`,
+        `/learning/classes`, `/learning/notes`, `/learning/documents`,
+        `/learning/research`, `/learning/budget`) at 360px — zero horizontal overflow on
+        any of them, confirming the audit's own read that most of the "60 files without
+        a responsive class" are genuinely fine as-is, not silently broken.
+      - No console errors anywhere in the sweep.
+      - All test data and both disposable accounts cleaned up afterward; working tree
+        confirmed clean of scratch files.
 
 ## Nova UI/UX Consolidation Phase C1 — Design tokens + global header redesign — ✅ DONE, live-verified (2026-11-16)
 User (as a senior UI/UX reviewer) asked for a full design-system consolidation across

@@ -164,7 +164,7 @@ export default function HabitsManager({
                   </button>
                 </div>
               </div>
-              <div className="mt-3 flex gap-1.5">
+              <div className="mt-3 flex gap-1.5 overflow-x-auto pr-1">
                 {days.map((day) => {
                   const checked = loggedSet.has(day);
                   const dayLabel = new Date(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
@@ -175,7 +175,7 @@ export default function HabitsManager({
                       onClick={() => toggleDay(h, day)}
                       aria-label={`${checked ? "Unmark" : "Mark"} "${h.title}" done on ${dayLabel}`}
                       title={dayLabel}
-                      className={`h-6 w-6 rounded-full border text-[10px] transition ${
+                      className={`h-6 w-6 shrink-0 rounded-full border text-[10px] transition ${
                         checked
                           ? "border-transparent bg-gradient-to-r from-brand-blue-500 to-brand-purple-500"
                           : "border-white/20 hover:border-brand-blue-400"
