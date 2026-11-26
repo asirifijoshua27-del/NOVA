@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SerwistProvider } from "@serwist/next/react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import LearningBottomNavSpacer from "@/components/LearningBottomNavSpacer";
@@ -30,6 +31,15 @@ export const metadata: Metadata = {
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
   description:
     "AI video production, chatbot development, graphic design and digital products — built for churches, schools and businesses in Ghana.",
+  appleWebApp: { title: siteConfig.name },
+  icons: {
+    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#050b1f",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -41,7 +51,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-brand-navy-950 text-white">
         <Navbar />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1">
+          <SerwistProvider swUrl="/sw.js">{children}</SerwistProvider>
+        </main>
         <Footer />
         {/* After the Footer, not before it — at max scroll, the viewport's
             bottom edge aligns with the very end of the document, so a

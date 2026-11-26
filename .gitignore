@@ -17,6 +17,12 @@
 /.next/
 /out/
 
+# Serwist generates these at build time (`serwist build`, run by `npm run
+# build`) — not source, and stale copies would be served ahead of a fresh
+# build if committed.
+/public/sw.js
+/public/sw.js.map
+
 # production
 /build
 

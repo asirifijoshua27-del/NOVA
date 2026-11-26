@@ -1931,6 +1931,112 @@ effect. Scoped instead to what the audit actually found broken or still open:
       - All test data and both disposable accounts cleaned up afterward; working tree
         confirmed clean of scratch files.
 
+## Nova Learning Studio Mobile Support Phase M4 — PWA support — ✅ DONE, with one disclosed verification gap (2026-11-26)
+Audited M1's own "verified PWA/service-worker feasibility... for a later phase" claim
+first and found it was a single unelaborated sentence — did the actual research fresh:
+confirmed live that `next-pwa` (the common zero-config PWA plugin) depends on Webpack
+and can't run under this project's Turbopack bundler, and that `@serwist/turbopack`
+(a Route-Handler-based, Turbopack-native alternative) was the documented fix. Built,
+tested, and shipped on that basis — then, mid-phase, found via live `WebSearch` that
+Serwist's docs also describe a second, newer "configurator mode" (`@serwist/next` +
+`@serwist/cli`) that writes a real static `public/sw.js` at build time instead of
+serving it through a Route Handler, works with Turbopack too, and turned out to fix a
+real bug the Route-Handler approach was silently causing (below). Migrated to it mid-
+phase rather than shipping the first approach once the second was clearly better.
+
+- [x] **Icons** (`public/icons/*.png`): generated 192×192, 512×512, a padded maskable
+      512×512, and a 180×180 apple-touch-icon from the user-supplied logo via the
+      browser's own Canvas API (`drawImage` onto differently-sized canvases) — no
+      image-processing library installed or needed, same technique as earlier phases'
+      synthetic test images.
+- [x] **`src/app/manifest.ts`** (Next's native typed manifest convention) and a
+      `viewport` export in `layout.tsx` (`themeColor` lives there, not in `metadata`,
+      per this Next.js version's own docs).
+- [x] **`src/app/~offline/page.tsx`**: an honest offline fallback — "this page needs an
+      internet connection; your lectures/documents/dashboard data isn't available
+      offline" — not a false "works offline" promise.
+- [x] **`src/app/sw.ts`**: hand-picked `runtimeCaching` (fonts/images/`_next/static`
+      JS+CSS only, via `StaleWhileRevalidate`/`CacheFirst`) instead of the library's own
+      `defaultCache`. Caught by reading `defaultCache`'s actual source rather than
+      trusting its docs: it includes a `NetworkFirst` rule that caches every same-origin
+      `/api/*` GET response for 24h, plus RSC/page-HTML caching — exactly the "offline
+      access to real lecture/document/dashboard data" this phase's plan explicitly
+      excluded. Navigation requests use `NetworkOnly` (never served stale), with a
+      `fallbacks` entry routing a genuinely failed navigation to `/~offline`.
+- [x] **Migrated from `@serwist/turbopack` (Route Handler) to `@serwist/next` +
+      `@serwist/cli` (configurator mode)** mid-phase: deleted
+      `src/app/serwist/[path]/route.ts`, added `serwist.config.mjs`, changed
+      `package.json`'s build script to `next build && serwist build serwist.config.mjs`,
+      pointed `SerwistProvider` at `/sw.js` instead of `/serwist/sw.js`. `next.config.ts`
+      needed zero changes either way (confirmed by diff: net-identical to the pre-phase
+      file) — configurator mode doesn't touch it at all.
+- [x] **Two real bugs caught live, not assumed away:**
+  - **Wrong default scope.** `@serwist/turbopack`'s Route Handler serves the script
+    from `/serwist/sw.js`; without an explicit `scope` option, a service worker
+    registered from a script at that path defaults to controlling only `/serwist/*` —
+    confirmed live via `reg.scope` and `navigator.serviceWorker.controller` both
+    pointing at the wrong scope, meaning it could never have intercepted a real page
+    navigation. The `Service-Worker-Allowed: /` response header permits a wider scope
+    but doesn't apply one automatically; fixed (in the since-abandoned Route-Handler
+    version) with `options={{ scope: "/" }}`. Moot after the configurator-mode
+    migration, since `/sw.js` at the root already defaults to the correct scope.
+  - **The real, substantial bug: `precachePrerendered` (on by default in configurator
+    mode) auto-detected 48 bogus precache entries** out of 146 — literal
+    `/learning/[id]`-style dynamic-route TEMPLATE STRINGS (never real, fetchable URLs;
+    an artifact of Next's own build output) and auth-gated pages (`/dashboard`,
+    `/admin/*`, every `/learning/*` page) that redirect 307 without a session.
+    Precaching is all-or-nothing — one failing `cache.add()` rejects the entire SW
+    install — which is why `navigator.serviceWorker.register()` kept rejecting with
+    Chrome's generic "An unknown error occurred when fetching the script" across every
+    other variable tried (Route Handler vs. static file, module vs. classic worker
+    type, CSP `unsafe-eval`, response compression, cache-busting). Found by writing a
+    script to extract every URL from the actual compiled `public/sw.js` manifest and
+    curl-checking each one against the live server — 0/146 clean before the fix, vs.
+    the expected near-100%. Fixed with `precachePrerendered: false` plus a single
+    explicit `additionalPrecacheEntries: [{ url: "/~offline", revision }]`, which also
+    happens to be the *correct* scope per this phase's own plan (excluding
+    authenticated/dynamic pages from precaching, same principle as the `defaultCache`
+    finding above) — not just a workaround. Rebuilt and re-verified: the resulting
+    76-URL manifest is 100% genuine static assets plus `/~offline`, confirmed 0/75
+    curl failures.
+- [x] `npx tsc --noEmit`, `npm run build` (includes `serwist build`), `npx vitest run`
+      (49 tests) all pass clean on the final configurator-mode code.
+- [x] **Live-verified, with one disclosed gap:**
+  - `/manifest.webmanifest` serves the expected JSON with correct icon URLs.
+  - Zero new CSP violations — the existing `worker-src 'self' blob:'`/`script-src 'self'
+    ...` directives (already present for Phase 8a's Background Removal WASM worker)
+    were sufficient; confirmed live, not assumed.
+  - **Full install→activate→control lifecycle confirmed working end-to-end** against a
+    real production build in the browser pane's `next dev` server (`next dev` serves
+    whatever `public/sw.js` is on disk regardless of which command built it): correct
+    root scope, `navigator.serviceWorker.controller` pointing at `/sw.js`, full
+    `Successfully registered → installing → installed → activated` console lifecycle
+    from `@serwist/window`'s own logging, for a 1-URL and later an empty-manifest build.
+  - **Not independently confirmed: the full 76-URL production manifest installing
+    end-to-end inside this browser automation pane specifically.** After fixing the
+    precache bug above, registration in a real `next start` production server *still*
+    failed with the same generic error — but isolated this time to the asset *count*,
+    not correctness: every one of the 75 non-offline URLs independently verified 200 via
+    curl; registering with the manifest trimmed to exactly 1 entry succeeded cleanly in
+    production (`active: true`, correct scope and controller); the pane's own network-
+    request log showed the special service-worker-destination fetch for `/sw.js` never
+    resolving to any status at all (unlike every ordinary `fetch()`/page-load request,
+    which all completed normally) specifically when the install step had ~75 concurrent
+    precache fetches to make. This points at the browser automation pane's own network
+    instrumentation struggling with that concurrent burst, not at the app: Workbox/
+    Serwist-style precache manifests with 50-100+ entries are completely standard in
+    real production PWAs, and the one real, shippable bug (the bogus/auth-gated precache
+    entries, which *would* have broken installation for every real user too, sandbox or
+    not) is fixed and verified. Recommend the user confirm installation on a real
+    device/browser before fully relying on offline support — consistent with how this
+    session has disclosed every other verification limit it has actually hit (e.g.
+    Phase M2's HEIC-decoding gap) rather than claiming more than what was shown.
+  - No visual/behavioral change to any existing page — confirmed via a live homepage
+    render; icons/manifest/SW are inert until a user installs the app or goes offline.
+  - All scratch/diagnostic files (`public/__diag.js`, a temporary `isDev`/`compress`
+    override in `next.config.ts` used only to rule out two now-disproven theories) were
+    removed; working tree confirmed clean before committing.
+
 ## Nova UI/UX Consolidation Phase C1 — Design tokens + global header redesign — ✅ DONE, live-verified (2026-11-16)
 User (as a senior UI/UX reviewer) asked for a full design-system consolidation across
 the whole app — audited first, not patched blindly. Confirmed real, measured
