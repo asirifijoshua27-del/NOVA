@@ -7,7 +7,7 @@
 export const siteConfig = {
   name: "Nova Digital Studio",
   tagline: "AI-Powered Digital Solutions & Creative Studio",
-  whatsappNumber: "233000000000", // TODO: replace with the real WhatsApp number (international format, no +)
+  whatsappNumber: "233594241076",
   contactEmail: "hello@novadigitalstudio.com", // TODO: replace with the real business email
   currency: "GH₵",
   city: "Accra, Ghana",
