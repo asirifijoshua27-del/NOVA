@@ -13,14 +13,25 @@ export const siteConfig = {
   city: "Accra, Ghana",
 };
 
-export const navLinks = [
-  { href: "/services", label: "Services" },
-  { href: "/marketplace", label: "Marketplace" },
-  { href: "/portfolio", label: "Portfolio" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/faq", label: "FAQ" },
-  { href: "/contact", label: "Contact" },
+export const pricingLink = { href: "/pricing", label: "Pricing" };
+
+export const navGroups = [
+  {
+    label: "Work",
+    links: [
+      { href: "/services", label: "Services" },
+      { href: "/marketplace", label: "Marketplace" },
+      { href: "/portfolio", label: "Portfolio" },
+    ],
+  },
+  {
+    label: "Company",
+    links: [
+      { href: "/about", label: "About" },
+      { href: "/faq", label: "FAQ" },
+      { href: "/contact", label: "Contact" },
+    ],
+  },
 ];
 
 export type Division = {

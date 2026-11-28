@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { navLinks, siteConfig } from "@/lib/content";
+import { useEffect, useRef, useState } from "react";
+import { navGroups, pricingLink, siteConfig } from "@/lib/content";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/client";
 import { getCartCount } from "@/lib/cart";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [openMobileGroup, setOpenMobileGroup] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
   const [cartCount, setCartCount] = useState(0);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -31,6 +34,20 @@ export default function Navbar() {
     return () => window.removeEventListener("cart-updated", handler);
   }, []);
 
+  // Closes an open dropdown when a click lands outside the nav (the dropdown
+  // itself has no backdrop, so without this it would stay open until the
+  // user clicked its own trigger again).
+  useEffect(() => {
+    if (!openGroup) return;
+    function handleClick(e: MouseEvent) {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenGroup(null);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [openGroup]);
+
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-brand-navy-950/90 backdrop-blur">
       {/* An explicit 3-column grid at >=lg (logo / centered links / actions)
@@ -39,21 +56,48 @@ export default function Navbar() {
           fix for links wrapping unpredictably at in-between widths. Below
           lg there are only two visible children (logo, menu button), so a
           plain flex row is simplest there. */}
-      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:grid lg:grid-cols-[auto_1fr_auto]">
+      <nav
+        ref={navRef}
+        className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:grid lg:grid-cols-[auto_1fr_auto]"
+      >
         <Link href="/" className="flex items-center gap-2 whitespace-nowrap text-lg font-bold tracking-tight">
           <span className="gradient-text">{siteConfig.name}</span>
         </Link>
 
         <div className="hidden items-center justify-center gap-6 lg:flex">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white"
-            >
-              {link.label}
-            </Link>
+          {navGroups.map((group) => (
+            <div key={group.label} className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenGroup((g) => (g === group.label ? null : group.label))}
+                aria-expanded={openGroup === group.label}
+                className="flex items-center gap-1 whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white"
+              >
+                {group.label}
+                <span className={`text-xs transition ${openGroup === group.label ? "rotate-180" : ""}`}>▾</span>
+              </button>
+              {openGroup === group.label && (
+                <div className="absolute left-1/2 top-full z-10 mt-3 w-44 -translate-x-1/2 rounded-xl border border-white/10 bg-brand-navy-900 p-2 shadow-xl">
+                  {group.links.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      onClick={() => setOpenGroup(null)}
+                      className="block rounded-lg px-3 py-2 text-sm font-medium text-white/80 transition hover:bg-white/5 hover:text-white"
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
+          <Link
+            href={pricingLink.href}
+            className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white"
+          >
+            {pricingLink.label}
+          </Link>
         </div>
 
         <div className="hidden items-center justify-end gap-3 lg:flex">
@@ -69,12 +113,20 @@ export default function Navbar() {
               </span>
             )}
           </Link>
-          <Link
-            href={loggedIn ? "/dashboard" : "/login"}
-            className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white"
-          >
-            {loggedIn ? "Dashboard" : "Log in"}
-          </Link>
+          {loggedIn ? (
+            <Link href="/dashboard" className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white">
+              Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link href="/login" className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white">
+                Log in
+              </Link>
+              <Link href="/register" className="whitespace-nowrap text-sm font-medium text-white/80 transition hover:text-white">
+                Sign up
+              </Link>
+            </>
+          )}
           <Link
             href="/contact"
             className="whitespace-nowrap rounded-pill bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 px-4 text-sm font-semibold text-white shadow-lg shadow-brand-purple-500/20 transition hover:opacity-90 h-control-md inline-flex items-center"
@@ -96,16 +148,36 @@ export default function Navbar() {
       {open && (
         <div className="border-t border-white/10 bg-brand-navy-950 px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-4">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setOpen(false)}
-                className="text-sm font-medium text-white/85"
-              >
-                {link.label}
-              </Link>
+            {navGroups.map((group) => (
+              <div key={group.label}>
+                <button
+                  type="button"
+                  onClick={() => setOpenMobileGroup((g) => (g === group.label ? null : group.label))}
+                  aria-expanded={openMobileGroup === group.label}
+                  className="flex w-full items-center justify-between text-sm font-medium text-white/85"
+                >
+                  {group.label}
+                  <span className={`text-xs transition ${openMobileGroup === group.label ? "rotate-180" : ""}`}>▾</span>
+                </button>
+                {openMobileGroup === group.label && (
+                  <div className="mt-3 flex flex-col gap-3 border-l border-white/10 pl-4">
+                    {group.links.map((link) => (
+                      <Link
+                        key={link.href}
+                        href={link.href}
+                        onClick={() => setOpen(false)}
+                        className="text-sm text-white/70"
+                      >
+                        {link.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
+            <Link href={pricingLink.href} onClick={() => setOpen(false)} className="text-sm font-medium text-white/85">
+              {pricingLink.label}
+            </Link>
             <Link
               href="/cart"
               onClick={() => setOpen(false)}
@@ -113,13 +185,20 @@ export default function Navbar() {
             >
               🛒 Cart{cartCount > 0 ? ` (${cartCount})` : ""}
             </Link>
-            <Link
-              href={loggedIn ? "/dashboard" : "/login"}
-              onClick={() => setOpen(false)}
-              className="text-sm font-medium text-white/85"
-            >
-              {loggedIn ? "Dashboard" : "Log in"}
-            </Link>
+            {loggedIn ? (
+              <Link href="/dashboard" onClick={() => setOpen(false)} className="text-sm font-medium text-white/85">
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" onClick={() => setOpen(false)} className="text-sm font-medium text-white/85">
+                  Log in
+                </Link>
+                <Link href="/register" onClick={() => setOpen(false)} className="text-sm font-medium text-white/85">
+                  Sign up
+                </Link>
+              </>
+            )}
             <Link
               href="/contact"
               onClick={() => setOpen(false)}
