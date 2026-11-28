@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { navGroups, pricingLink, siteConfig } from "@/lib/content";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -8,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getCartCount } from "@/lib/cart";
 
 export default function Navbar() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [openMobileGroup, setOpenMobileGroup] = useState<string | null>(null);
@@ -15,11 +17,20 @@ export default function Navbar() {
   const [cartCount, setCartCount] = useState(0);
   const navRef = useRef<HTMLElement>(null);
 
+  // Navbar lives in the root layout and never remounts across navigations,
+  // so a sign-out via the server action in lib/supabase/actions.ts (which
+  // clears the session cookie, then does a client-side route transition to
+  // "/") never re-runs this effect on its own — re-checking on every
+  // pathname change is what catches that redirect.
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const supabase = createClient();
-
     supabase.auth.getUser().then(({ data }) => setLoggedIn(Boolean(data.user)));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
       setLoggedIn(Boolean(session?.user));
