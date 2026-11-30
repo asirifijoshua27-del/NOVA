@@ -34,7 +34,7 @@ export default async function DocumentsPage() {
   return (
     <LearningPageLayout
       title="My Documents"
-      description="Upload a scanned page, past paper, or photo of your notes — text is extracted automatically so you can read it and ask questions about it."
+      description="Upload a scanned page, past paper, photo of your notes, slide deck, or spreadsheet — text is extracted automatically so you can read it and ask questions about it."
     >
       <DocumentUploadForm courses={courses ?? []} />
 

@@ -49,7 +49,7 @@ export default function DocumentUploadForm({ courses }: { courses: Course[] }) {
       <input
         type="file"
         multiple
-        accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,image/heif"
+        accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,image/heif,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.pptx,.xlsx"
         onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         aria-label="Choose a document to upload"
         className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm outline-none file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-xs file:text-white sm:col-span-2"
@@ -95,9 +95,10 @@ export default function DocumentUploadForm({ courses }: { courses: Course[] }) {
       </button>
       {error && <p className="text-sm text-red-400 sm:col-span-3" role="alert">{error}</p>}
       <p className="text-xs text-white/40 sm:col-span-3">
-        PDF, PNG, JPEG, WEBP, HEIC, or HEIF, up to 10MB each. Select multiple pages/photos
-        in order to combine them into one document (up to 10). Text is extracted
-        automatically — this can take a few seconds for longer documents.
+        PDF, PNG, JPEG, WEBP, HEIC, HEIF, PowerPoint (.pptx), or Excel (.xlsx), up to 10MB
+        each. Select multiple pages/photos in order to combine them into one document
+        (up to 10). Text is extracted automatically — this can take a few seconds for
+        longer documents.
       </p>
     </form>
   );

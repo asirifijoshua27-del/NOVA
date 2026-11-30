@@ -1090,16 +1090,22 @@ create index if not exists idx_student_documents_customer_id on public.student_d
 create index if not exists idx_student_documents_course_id on public.student_documents (course_id);
 
 -- Private bucket for uploaded documents, 10MB limit (matches order-files),
--- common scanned-document/image types only. HEIC/HEIF added in Mobile
--- Support Phase M2 — Supabase Storage enforces its own bucket-level
--- allowed_mime_types independently of the app's own ALLOWED_MIME_TYPES
--- check in the API route, so both had to be widened (found live: an
--- image/heic upload passed the route's own check but was then rejected by
--- storage.objects' insert with "mime type image/heic is not supported").
+-- common scanned-document/image types, plus PPTX/XLSX slide decks and
+-- spreadsheets. HEIC/HEIF added in Mobile Support Phase M2, PPTX/XLSX added
+-- after students asked to upload slide decks and spreadsheets — Supabase
+-- Storage enforces its own bucket-level allowed_mime_types independently of
+-- the app's own ALLOWED_MIME_TYPES check in the API route, so both had to be
+-- widened (found live: an image/heic upload passed the route's own check but
+-- was then rejected by storage.objects' insert with "mime type image/heic is
+-- not supported").
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'student-documents', 'student-documents', false, 10485760,
-  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']
+  array[
+    'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  ]
 )
 on conflict (id) do update
   set file_size_limit = excluded.file_size_limit,

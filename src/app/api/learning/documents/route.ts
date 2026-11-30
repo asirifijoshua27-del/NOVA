@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/supabase/getAuthUser";
 import { createClient } from "@/lib/supabase/server";
-import { extractDocumentText, isDocumentIntelligenceConfigured } from "@/lib/documentIntelligence";
+import {
+  extractDocumentText,
+  isDocumentIntelligenceConfigured,
+  PPTX_MIME_TYPE,
+  XLSX_MIME_TYPE,
+} from "@/lib/documentIntelligence";
 import { isEmbeddingsConfigured, reindexContent } from "@/lib/embeddings";
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -11,6 +16,8 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/heic",
   "image/heif",
+  PPTX_MIME_TYPE,
+  XLSX_MIME_TYPE,
 ]);
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 10;
@@ -45,7 +52,10 @@ export async function POST(request: NextRequest) {
   }
   for (const f of files) {
     if (!ALLOWED_MIME_TYPES.has(f.type)) {
-      return NextResponse.json({ error: "Only PDF, PNG, JPEG, WEBP, HEIC, or HEIF files are accepted." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Only PDF, PNG, JPEG, WEBP, HEIC, HEIF, PowerPoint (.pptx), or Excel (.xlsx) files are accepted." },
+        { status: 400 },
+      );
     }
     if (f.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json({ error: "Each file must be 10MB or smaller." }, { status: 400 });
