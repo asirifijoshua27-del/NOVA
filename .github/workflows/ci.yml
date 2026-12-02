@@ -29,11 +29,14 @@ jobs:
         run: npm run lint
         continue-on-error: true
 
-      - name: Type-check
-        run: npx tsc --noEmit
-
       - name: Build
         run: npm run build
+
+      # Runs after Build: tsc needs the route-typing files (e.g. LayoutProps)
+      # that `next build` generates under .next/types — on a clean checkout
+      # there's no prior .next folder for tsc to find them in beforehand.
+      - name: Type-check
+        run: npx tsc --noEmit
 
       - name: Test
         run: npm test
